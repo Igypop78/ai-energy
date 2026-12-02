@@ -62,7 +62,7 @@ from .const import (
 from .coordinator import PriceCoordinator
 from .inverter import AUTO, InverterState, grid_current, should_write_current, target_mode
 from .optimizer import Optimizer, recommend_opt
-from .planner import PlanConfig, build_slots, plan, recommend
+from .planner import PlanConfig, build_slots, day_totals, plan, recommend
 from .prices import parse_intervals, parse_pv
 
 _LOGGER = logging.getLogger(__name__)
@@ -247,6 +247,7 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             p = plan(slots, now, soc, tz, cfg, self._last_mode)
 
+        p.dni = day_totals(p.sloty, slots, soc, cfg, tz, now)
         pv_kw = _kw(self.hass, c.get(CONF_PV_POWER))
         if pv_kw is None:  # bez merania výkonu FVE použi predpoveď aktuálneho slotu
             cur = next((x for x in slots if x["t"] == int(now - now % 900)), None)

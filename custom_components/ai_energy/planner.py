@@ -118,6 +118,7 @@ class Plan:
     nakup_vt_kwh: float = 0.0
     fve_kwh: float = 0.0
     koniec: int = 0
+    dni: list[dict[str, Any]] = field(default_factory=list)  # odhad po dňoch – odber/predaj kWh a €
 
 
 # ---------------------------------------------------------------- vstupy
@@ -213,6 +214,74 @@ def make_windows(now_ts: int, tz: tzinfo, cfg: PlanConfig) -> list[Window]:
 
 
 # ---------------------------------------------------------------- plán
+
+
+def is_nt(t: int, tz: tzinfo, intervals: Sequence[tuple[int, int]]) -> bool:
+    """Leží začiatok úseku t v nízkej tarife?"""
+    d = datetime.fromtimestamp(t, tz)
+    m = d.hour * 60 + d.minute
+    return any((a <= m < b) if a <= b else (m >= a or m < b) for a, b in intervals)
+
+
+def day_totals(
+    sloty: Sequence[Sequence[Any]],
+    slots: Sequence[Mapping[str, float]],
+    soc: float,
+    cfg: PlanConfig,
+    tz: tzinfo,
+    now_ts: float | None = None,
+) -> list[dict[str, Any]]:
+    """Odhad po dňoch z plánu: odber zo siete (dom + nabíjanie) a predaj do siete v kWh a €.
+
+    Toky sa dopočítajú z bilancie úseku (FVE − dom − zmena batérie), takže platí pre oba plánovače.
+    Nákup = tarifa NT/VT úseku (nabíjanie zo siete so stratami), predaj = čistá predajná cena (pri zápornej sa nepredáva).
+    Dnešok sa počíta od aktuálneho času.
+    """
+    kap, hs = cfg.capacity_kwh, cfg.house_slot
+    po_t = {int(x["t"]): x for x in slots}
+    dni: dict[str, dict[str, Any]] = {}
+    s0 = soc
+    for t, s1, a in sloty:
+        x = po_t.get(int(t))
+        if x is None:
+            s0 = s1
+            continue
+        podiel = 1.0
+        if now_ts is not None and t <= now_ts < t + SLOT:
+            podiel = (t + SLOT - now_ts) / SLOT  # z aktuálneho úseku už len zvyšok
+        pv, d_bat = x["pv"], (s1 - s0) / 100 * kap
+        if a in ("N", "B"):
+            z_fve = min(max(0.0, d_bat), max(0.0, pv - hs))
+            odber = max(0.0, d_bat - z_fve) / cfg.charge_eff + max(0.0, hs - pv)
+            predaj = 0.0
+        else:
+            net = pv - hs - d_bat
+            odber, predaj = max(0.0, -net), max(0.0, net)
+        sell = _sell(x, cfg)
+        if sell <= 0:
+            predaj = 0.0
+        buy = cfg.price_nt if cfg.nt_intervals and is_nt(int(t), tz, cfg.nt_intervals) else cfg.price_vt
+        den = datetime.fromtimestamp(int(t), tz).date().isoformat()
+        r = dni.setdefault(den, {"den": den, "odber_kwh": 0.0, "naklad": 0.0, "predaj_kwh": 0.0, "vynos": 0.0, "od": int(t), "do": int(t) + SLOT})
+        r["odber_kwh"] += odber * podiel
+        r["naklad"] += odber * podiel * buy / 1000
+        r["predaj_kwh"] += predaj * podiel
+        r["vynos"] += predaj * podiel * sell / 1000
+        r["do"] = int(t) + SLOT
+        s0 = s1
+    out = []
+    for r in dni.values():
+        out.append({
+            "den": r["den"],
+            "odber_kwh": round(r["odber_kwh"], 1),
+            "naklad": round(r["naklad"], 2),
+            "predaj_kwh": round(r["predaj_kwh"], 1),
+            "vynos": round(r["vynos"], 2),
+            "bilancia": round(r["vynos"] - r["naklad"], 2),
+            "od": r["od"],
+            "do": r["do"],
+        })
+    return out
 
 
 def plan(

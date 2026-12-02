@@ -19,7 +19,7 @@ takže karty, menič aj auto fungujú bez zmeny.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from datetime import datetime, tzinfo
 from typing import Any
 
@@ -35,6 +35,7 @@ from .planner import (
     PlanConfig,
     Recommendation,
     _cmp,
+    is_nt,
     make_windows,
 )
 
@@ -45,10 +46,7 @@ ACTS = ("D", "G", "E", "P", "N", "B")
 _MODE_ACT = {MODE_SELL: "P", MODE_SELL_PV: "E", MODE_CHARGE: "N", MODE_GRID: "G"}
 
 
-def _is_nt(t: int, tz: tzinfo, intervals: Sequence[tuple[int, int]]) -> bool:
-    d = datetime.fromtimestamp(t, tz)
-    m = d.hour * 60 + d.minute
-    return any((a <= m < b) if a <= b else (m >= a or m < b) for a, b in intervals)
+_is_nt = is_nt
 
 
 class Optimizer:

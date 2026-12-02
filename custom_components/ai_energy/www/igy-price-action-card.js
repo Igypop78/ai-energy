@@ -15,7 +15,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '3.4.0';
+  const VERSION = '3.5.0';
   // cena: neutrálna škála (nekoliduje s farbami akcií) – lacné svetlé, bežné sivé, nad prahom predaja zelená (ako predaj)
 const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' };
   const ACT = {
@@ -40,6 +40,8 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
     .sub { display: flex; font-size: 11px; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .06em; margin: 14px 2px 6px; }
     .sub span { margin-left: auto; text-transform: none; letter-spacing: 0; }
     .pr { margin-top: 12px; padding: 10px 12px 4px; cursor: pointer; }
+    .sum { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; padding: 8px 12px; font-size: 11px; color: var(--secondary-text-color); }
+    .sum b { display: block; font-size: 15px; font-weight: 600; color: var(--primary-text-color); } .sum span { white-space: nowrap; } .sum .r { text-align: right; }
     .pt { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--secondary-text-color); margin-bottom: 8px; }
     .pt b { font-size: 18px; font-weight: 600; color: var(--primary-text-color); } .pt i { font-style: normal; } .pt small { font-size: 11px; }
     .ch { position: relative; margin-left: 26px; }
@@ -122,6 +124,18 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
     _dur(ms) { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return (h ? h + ' h' : '') + (h && m % 60 ? ' ' : '') + (m % 60 ? (m % 60) + ' min' : ''); }
     _prah() { const s = this._st(this._cfg.threshold_entity); const v = s ? parseFloat(s.state) : NaN; return isNaN(v) ? (this._cfg.threshold != null ? +this._cfg.threshold : null) : v; }
     _prahVt() { const s = this._st(this._cfg.threshold_entity), a = s ? s.attributes : {}; return a.nabijanie_vt && a.vt != null ? +a.vt : null; }
+    // odhad dňa z plánu (atribút dni): odber zo siete, predaj, bilancia
+    _sumHtml(pa, T0, isToday) {
+      const d0 = new Date(T0), key = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
+      const d = (pa.dni || []).find((x) => x.den === key);
+      if (!d) return '';
+      const n = (v, k) => Number(v).toLocaleString('sk-SK', { minimumFractionDigits: k, maximumFractionDigits: k });
+      const eur = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + n(Math.abs(v), 2) + ' €';
+      const col = d.bilancia >= 0 ? '#30d158' : '#ff453a', pid = esc(this._cfg.plan_entity || '');
+      return `<div class="box sum" data-more="${pid}"><span>Odber zo siete<b>${n(d.odber_kwh, 1)} kWh</b>${eur(-d.naklad)}</span>`
+        + `<span>Predaj<b>${n(d.predaj_kwh, 1)} kWh</b>${eur(d.vynos)}</span>`
+        + `<span class="r">${isToday ? 'Odhad od teraz' : 'Odhad dňa'}<b style="color:${col}">${eur(d.bilancia)}</b>výnos − náklad</span></div>`;
+    }
     _col(p, prah) { const t = this._cfg.thresholds || []; if (prah != null && p >= prah) return C.high; if (p < (t[1] != null ? t[1] : 88)) return C.cheap; return C.norm; }
 
     // sloty plánu → bloky; krátke prepnutia (≤ merge min) sa zlúčia do susedného bloku a zapamätajú ako „mix“
@@ -222,6 +236,7 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
       const info = cp ? `teraz <b style="color:${this._col(cp[1], prah) === C.high ? C.high : 'var(--primary-text-color)'}">${Math.round(cp[1])}</b>` : `Ø <b>${Math.round(avg(T0, T1))}</b>`;
       const curId = this._hass.states['sensor.ai_energy_aktualna_cena'] ? 'sensor.ai_energy_aktualna_cena' : c.price_entity;
       h += `<div class="box pr"><div class="pt num"><span data-more="${esc(curId)}">${info} <small>${esc(unit)}</small></span><span><span data-more="${esc(c.price_entity)}">min ${Math.round(lo[1])} · max ${Math.round(hi[1])}</span>${prah != null ? ` · <i data-more="${esc(c.threshold_entity || '')}" style="color:${C.high}">prah ${Math.round(prah)}${pvt != null ? ` · VT ${Math.round(pvt)}` : ''}</i>` : ''}</span></div><div class="ch">${svg}${yl}<div class="hov"></div><div class="tip"></div></div>${xa}</div>`;
+      h += this._sumHtml(pa, T0, isToday);
       this._tipD = { day, T0, H, prah, unit, sl };
       // časová os (rozbaľovacia)
       if (blocks.length) {

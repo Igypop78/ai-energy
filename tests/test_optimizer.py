@@ -109,3 +109,21 @@ def test_cache_reuses_table():
     t0 = time.perf_counter()
     opt.run(sl, ts(28, 10, 5), 31, TZ, cfg)
     assert time.perf_counter() - t0 < 0.3
+
+
+def test_day_totals_match_plan():
+    cfg = P.PlanConfig(**BASE, vt_charge=True)
+    now = ts(28, 0, 5)
+    sl, p = run(now, 15, spicka, cfg)
+    dni = P.day_totals(p.sloty, sl, 15, cfg, TZ, now)
+    assert [d["den"] for d in dni] == ["2026-10-28", "2026-10-29"]
+    d = dni[0]
+    # predaj ~ tržba plánu, odber > nabíjanie zo siete (+ dom), bilancia = výnos − náklad
+    assert d["predaj_kwh"] > 30 and d["vynos"] > 20
+    assert d["odber_kwh"] >= p.nakup_kwh * 0.5
+    assert d["bilancia"] == pytest.approx(d["vynos"] - d["naklad"], abs=0.02)
+    assert sum(x["vynos"] for x in dni) == pytest.approx(p.trzba, rel=0.05)
+    # klasický plán – rovnaký výpočet
+    slc, pc = _run_classic(now, 15, price_fn=spicka, cfg=cfg)
+    dc = P.day_totals(pc.sloty, slc, 15, cfg, TZ, now)
+    assert dc[0]["predaj_kwh"] > 0 and dc[0]["naklad"] > 0

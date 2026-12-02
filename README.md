@@ -23,7 +23,7 @@ podľa spotových cien elektriny (OKTE a ďalšie) a dvojtarifného nákupu – 
 |---|---|
 | `sensor.ai_energy_odporucany_rezim` | Čo robiť práve teraz: predaj z batérie, predaj len z FVE, nabíjanie zo siete, dom zo siete, bez pretokov, bežná prevádzka. |
 | `sensor.ai_energy_dovod` | Prečo – napr. *„Predaj 287 € ≥ hranica 281 € (ráno do 13:45, SOC 64 % / min 20 %)“*. |
-| `sensor.ai_energy_plan` | Plán po 15 min (SOC a akcia), súčty: predaj, tržba, nákup v NT. |
+| `sensor.ai_energy_plan` | Plán po 15 min (SOC a akcia), súčty: predaj, tržba, nákup; atribút `dni` = odhad po dňoch (odber zo siete, predaj, kWh a €, bilancia). |
 | `sensor.ai_energy_predajna_hranica` | Od akej ceny sa v aktuálnom okne predáva. |
 | `sensor.ai_energy_ciel_nt` | Na koľko % sa batéria nabije v najbližšej NT. |
 | `sensor.ai_energy_min_predajna_cena` | Min. predajná cena vypočítaná z marže – stav pre energiu z NT, atribút `vt` pre energiu z VT. |

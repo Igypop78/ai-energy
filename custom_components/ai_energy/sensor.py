@@ -153,6 +153,8 @@ class PlanSensor(_Base):
             "nakup_eur": round(p.nakup_eur, 2),
             "nakup_vt_kwh": round(p.nakup_vt_kwh, 1),
             "fve_kwh": round(p.fve_kwh, 1),
+            # odhad po dňoch (dnes od teraz): odber_kwh, naklad €, predaj_kwh, vynos €, bilancia €
+            "dni": p.dni,
             "prah": round(cfg.threshold, 1),
             "prah_vt": round(cfg.threshold_vt, 1) if cfg.vt_charge else None,
             "min_soc": cfg.min_soc,

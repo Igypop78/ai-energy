@@ -2,6 +2,14 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.14.0] – 2026-12-02
+
+### Pridané
+- **Odhad dňa z plánu:** atribút `dni` senzora `sensor.ai_energy_plan` – pre každý deň odber zo siete (dom + nabíjanie,
+  kWh a € podľa tarify NT/VT), predaj (kWh a € podľa čistej predajnej ceny) a bilancia výnos − náklad. Dnešok od aktuálneho času.
+  Funguje pre klasický plán aj optimalizátor.
+- Karta cien ukazuje pod grafom pre zvolený deň (Dnes / Zajtra): *Odber zo siete*, *Predaj* a *Odhad* (výnos − náklad).
+
 ## [0.13.0] – 2026-12-02
 
 ### Pridané
