@@ -222,7 +222,11 @@ class Optimizer:
             a, (zisk, e2, fl) = br
             prev = a
             if a == "D":
-                a = "F" if fl["pv_bat"] >= 0.1 else ("O" if fl["exp"] >= 0.1 else "D")
+                deficit = c["hs"] - x["pv"]
+                if deficit > 0.05 and fl["dis"] < 0.05:
+                    a = "G"  # batéria na min SOC – dom reálne ide zo siete (a menič ju nesmie vybíjať pod min SOC)
+                else:
+                    a = "F" if fl["pv_bat"] >= 0.1 else ("O" if fl["exp"] >= 0.1 else "D")
             elif a == "B" or (a == "N" and c["nt"][i] and cfg.balancing and e2 >= kap - 0.05 and e >= kap - 0.05):
                 a = "B"
             out.fve_kwh += x["pv"]
@@ -278,7 +282,7 @@ def recommend_opt(
     cena = price_now if price_now is not None else cena_slot.get(slot0)
     c = f"{cena:.0f}" if cena is not None else "?"
     s_txt = f"{soc:.0f} %"
-    a = p.sloty[0][2] if p.sloty[0][0] == slot0 else "D"
+    a = next((r[2] for r in p.sloty if r[0] == slot0), "D")
     dalsi_p = next((r for r in p.sloty if r[0] > slot0 and r[2] == "P"), None)
     predaj_txt = f"predaj o {_hm(dalsi_p[0], tz)} za {cena_slot.get(dalsi_p[0], 0):.0f} €" if dalsi_p else None
     prebytok = pv_kw - (house_kw if house_kw is not None else cfg.house_kw)
@@ -305,6 +309,8 @@ def recommend_opt(
     if cur is not None and cur["s"] <= 0 and pv_kw > 0.5:
         return Recommendation(MODE_NO_EXPORT, f"Cena {c} € ≤ {cfg.sell_fee:.0f} € – predaj by bol v strate, bez pretokov", pool)
     if a == "G":
+        if soc <= cfg.min_soc + 0.5:
+            return Recommendation(MODE_GRID, f"Dom zo siete – batéria je na min SOC ({s_txt})", pool)
         if predaj_txt:
             return Recommendation(MODE_GRID, f"Dom zo siete – batéria ({s_txt}) sa šetrí na {predaj_txt}", pool)
         return Recommendation(MODE_GRID, f"Dom zo siete – lacnejšie ako z batérie (SOC {s_txt})", pool)

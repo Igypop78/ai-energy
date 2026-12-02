@@ -164,3 +164,13 @@ def test_grid_charge_blocks():
     assert EV.grid_charge_blocks(ts(28, 12), "ai", True, True, "fve", False, nt) == []
     # Od času pred štartom
     assert EV.grid_charge_blocks(now, "time", True, False, None, False, nt, time_ts=ts(28, 22)) == [(ts(28, 22), ts(29, 2))]
+
+
+def test_at_min_soc_house_runs_from_grid():
+    # batéria na min SOC a nič na predaj → plán „Dom zo siete“, nie „Dom z batérie“ bez poklesu SOC
+    cfg = P.PlanConfig(**{**BASE, "min_soc": 15})
+    sl, p = run(ts(28, 22, 20), 15, lambda h: 300, cfg)
+    pred_nt = [(a, s) for t, s, a in p.sloty if ts(28, 22, 15) <= t < ts(28, 23, 45)]
+    assert all(a == "G" for a, _ in pred_nt)
+    rec = O.recommend_opt(p, sl, ts(28, 22, 35), 15, cfg, TZ)
+    assert rec.rezim == P.MODE_GRID and "min SOC" in rec.dovod

@@ -2,6 +2,12 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.18.2] – 2026-12-02
+
+### Opravené
+- Optimalizátor: keď je batéria na min SOC a dom berie zo siete, plán ukazoval „Dom z batérie“ bez poklesu SOC.
+  Teraz je to **Dom zo siete** (menič v režime Grid, aby batériu nevybíjal pod min SOC), dôvod „batéria je na min SOC“.
+
 ## [0.18.1] – 2026-12-02
 
 ### Opravené
