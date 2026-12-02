@@ -2,6 +2,11 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.17.1] – 2026-12-02
+
+### Opravené
+- Nové vydanie s obsahom 0.17.0 – vydanie 0.17.0 sa na GitHube neobjavilo v zozname vydaní, takže ho Marketplace neponúkal.
+
 ## [0.17.0] – 2026-12-02
 
 ### Pridané
