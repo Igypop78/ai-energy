@@ -1,0 +1,128 @@
+"""Plán nabíjania auta podľa SOC – čistá logika bez Home Assistant.
+
+Režim AI so známym SOC auta:
+- čip **Nízka tarifa** zapnutý → auto sa nabíja len v NT a na cieľový SOC má byť na konci hlavnej (najdlhšej) NT,
+- čip vypnutý → úseky (aj VT) do času „Nabité do“ sa vyberú tak, aby to vyšlo čo najlacnejšie
+  vrátane ušlého predaja z batérie (počas nabíjania auta sa batéria nevybíja).
+
+Výber je hladový podľa ceny úseku: nákup podľa tarify + ušlý predaj batérie (úsek, kde plán predáva).
+Kde batéria nabíja zo siete, dostane auto len zvyšok spoločného kábla (batéria má prednosť) – takže plán
+dá autu radšej úseky, kde batéria nenabíja (rozloženie v čase).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime, time, timedelta, tzinfo
+import math
+
+SLOT = 900
+CAR_EFF = 0.9  # straty nabíjania auta
+
+
+@dataclass
+class EvPlan:
+    sloty: dict[int, float] = field(default_factory=dict)  # začiatok úseku → kW pre auto
+    treba_kwh: float = 0.0  # zo siete, vrátane strát
+    plan_kwh: float = 0.0
+    chyba_kwh: float = 0.0  # čo sa do termínu nestihne
+    termin: int = 0
+
+    @property
+    def od(self) -> int | None:
+        return min(self.sloty) if self.sloty else None
+
+
+def need_kwh(soc: float, target: float, capacity_kwh: float) -> float:
+    """Koľko kWh treba odobrať zo siete, aby auto malo cieľový SOC."""
+    return max(0.0, (target - soc) / 100 * capacity_kwh) / CAR_EFF
+
+
+def main_nt_end(now: float, tz: tzinfo, intervals: Sequence[tuple[int, int]]) -> int | None:
+    """Najbližší koniec hlavnej (najdlhšej) NT – dovtedy má byť auto nabité."""
+    if not intervals:
+        return None
+    a, b = max(intervals, key=lambda x: (x[1] - x[0]) % 1440 or 1440)
+    return next_time(now, tz, b)
+
+
+def next_time(now: float, tz: tzinfo, minutes: int) -> int:
+    """Najbližší výskyt času (minúty od polnoci) po teraz."""
+    d = datetime.fromtimestamp(now, tz)
+    t = datetime.combine(d.date(), time(minutes // 60, minutes % 60), tz)
+    if t.timestamp() <= now:
+        t = datetime.combine(d.date() + timedelta(days=1), time(minutes // 60, minutes % 60), tz)
+    return int(t.timestamp())
+
+
+def schedule(
+    now: float,
+    need: float,
+    car_kw: float,
+    termin: int,
+    sloty: Sequence[Sequence],
+    buy: Mapping[int, float],
+    sell: Mapping[int, float],
+    nt: Mapping[int, bool],
+    nt_only: bool,
+    battery_charge_kw: float = 0.0,
+    cable_kw: float = 0.0,
+    min_kw: float = 0.0,
+    prev: Mapping[int, float] | None = None,
+) -> EvPlan:
+    """Vyberie úseky pre auto. `sloty` = plán batérie [[t, soc, akcia], …] (bez auta)."""
+    out = EvPlan(treba_kwh=round(need, 2), termin=termin)
+    if need < 0.1 or car_kw <= 0:
+        return out
+    slot0 = int(now - now % SLOT)
+    akcia = {int(r[0]): r[2] for r in sloty}
+    kand = []
+    for t in sorted(buy):
+        if t < slot0 or t + SLOT > termin:
+            continue
+        if nt_only and not nt.get(t):
+            continue
+        a = akcia.get(t, "D")
+        kw = car_kw
+        if a in ("N", "B") and cable_kw > 0:
+            kw = min(car_kw, max(0.0, cable_kw - battery_charge_kw))  # batéria má na kábli prednosť
+        if kw < max(min_kw, 0.5):
+            kw = 0.0
+        if kw <= 0:
+            continue
+        cena = buy[t]  # €/MWh zo siete
+        if a == "P":
+            cena += max(0.0, sell.get(t, 0.0))  # ušlý predaj z batérie
+        if a in ("N", "B"):
+            cena += 1.0  # radšej úsek, kde auto ide naplno
+        if prev and t == slot0 and t in prev:
+            cena -= 0.5  # rozbehnuté nabíjanie nepreskakovať
+        kand.append((cena, t, kw))
+    kand.sort()
+    spolu = 0.0
+    for _, t, kw in kand:
+        if spolu >= need - 1e-6:
+            break
+        k = min(kw, (need - spolu) / (SLOT / 3600))
+        k = max(k, min(kw, min_kw)) if min_kw else k
+        out.sloty[t] = round(k, 2)
+        spolu += k * SLOT / 3600
+    out.plan_kwh = round(spolu, 2)
+    out.chyba_kwh = round(max(0.0, need - spolu), 2)
+    return out
+
+
+def blocks(slots: Mapping[int, float]) -> list[tuple[int, int]]:
+    """Úseky nabíjania auta → súvislé intervaly (batéria sa v nich nevybíja)."""
+    out: list[list[int]] = []
+    for t in sorted(slots):
+        if out and out[-1][1] == t:
+            out[-1][1] = t + SLOT
+        else:
+            out.append([t, t + SLOT])
+    return [(a, b) for a, b in out]
+
+
+def duration_slots(need: float, car_kw: float) -> int:
+    return math.ceil(need / max(car_kw * SLOT / 3600, 0.01) - 1e-9) if need > 0.1 else 0

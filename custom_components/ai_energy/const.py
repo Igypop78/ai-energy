@@ -86,6 +86,8 @@ CONF_EV_PLUG = "ev_plug_entity"  # voliteľné – je auto pripojené
 CONF_EV_CHARGING = "ev_charging_entity"  # voliteľné – nabíja práve teraz
 CONF_EV_POWER = "ev_power_entity"  # voliteľné – výkon nabíjačky
 CONF_EV_PHASES = "ev_phases"
+CONF_EV_SOC = "ev_soc_entity"  # voliteľné – SOC auta (%) → plán nabíjania do cieľa
+CONF_EV_CAPACITY = "ev_capacity_kwh"  # kapacita batérie auta
 CONF_EV_CURRENT_UNIT = "ev_current_unit"  # auto / A / kW / W – entita nabíjania môže byť prúd alebo výkon
 CONF_BAT_POWER = "battery_power_entity"  # voliteľné – meraný výkon batérie (koľko naozaj nabíja)
 CONF_BAT_POWER_INVERT = "battery_power_invert"  # nabíjanie je záporné (napr. Deye)
@@ -99,6 +101,7 @@ CONF_CABLE_KW = "cable_kw"  # spoločný limit batérie + auta, 0 = bez limitu
 DEFAULT_EV_PHASES = 3
 DEFAULT_EV_MIN_A = 6
 DEFAULT_EV_MAX_A = 16
+DEFAULT_EV_CAPACITY = 60.0
 DEFAULT_GRID_LIMIT_KW = 0.0
 DEFAULT_CABLE_KW = 0.0
 
@@ -110,6 +113,8 @@ EV_SPOT_LIMIT = "auto_spot_cena"  # number
 EV_USE_NT = "auto_nt"  # switch
 EV_USE_PV = "auto_fve"  # switch
 EV_USE_SPOT = "auto_spot"  # switch
+EV_TARGET = "auto_ciel_soc"  # number – cieľový SOC auta (plán nabíjania)
+EV_READY = "auto_nabite_do"  # time – dokedy nabiť (AI bez NT)
 EV_CONTROL = "auto_riadenie"  # switch – vypnuté = len odporúča
 
 # --- v0.4: výbava, predaj, spotreba, istič ---

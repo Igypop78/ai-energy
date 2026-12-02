@@ -110,7 +110,10 @@ class Optimizer:
             if not (nt or (cfg.vt_charge and c["vt_ok"])) or cfg.charge_kw <= 0:
                 return None
             strop = efull if (nt and cfg.balancing) else egrid
-            g = min(c["charge_slot"], max(0.0, strop - e))
+            nab = c["charge_slot"]
+            if c["blk"][i] and cfg.ev_bat_kw is not None:
+                nab = min(nab, cfg.ev_bat_kw * SLOT / 3600)  # auto nabíja – batéria dostane len zvyšok kábla
+            g = min(nab, max(0.0, strop - e))
             if akcia == "N" and g < 0.05:
                 return None
             if akcia == "B" and not (nt and cfg.balancing):

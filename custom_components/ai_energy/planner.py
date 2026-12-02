@@ -67,6 +67,7 @@ class PlanConfig:
     balancing: bool = False  # balancovanie: v NT nabiť na 100 % a držať nabíjanie do konca NT
     charge_eff: float = 0.9
     ev_blocks: Sequence[tuple[int, int]] = ()  # auto nabíja zo siete – batéria sa vtedy nevybíja (nepredáva, dom zo siete)
+    ev_bat_kw: float | None = None  # max. nabíjanie batérie zo siete počas nabíjania auta (zvyšok spoločného kábla)
 
     @property
     def house_shift(self) -> bool:
@@ -236,6 +237,7 @@ def day_totals(
     cfg: PlanConfig,
     tz: tzinfo,
     now_ts: float | None = None,
+    ev_slots: Mapping[int, float] | None = None,
 ) -> list[dict[str, Any]]:
     """Odhad po dňoch z plánu: odber zo siete (dom + nabíjanie) a predaj do siete v kWh a €.
 
@@ -267,6 +269,8 @@ def day_totals(
         if sell <= 0:
             predaj = 0.0
         buy = cfg.price_nt if cfg.nt_intervals and is_nt(int(t), tz, cfg.nt_intervals) else cfg.price_vt
+        if ev_slots and int(t) in ev_slots:
+            odber += ev_slots[int(t)] * SLOT / 3600  # nabíjanie auta zo siete
         den = datetime.fromtimestamp(int(t), tz).date().isoformat()
         r = dni.setdefault(den, {"den": den, "odber_kwh": 0.0, "naklad": 0.0, "predaj_kwh": 0.0, "vynos": 0.0, "od": int(t), "do": int(t) + SLOT})
         r["odber_kwh"] += odber * podiel
@@ -435,12 +439,14 @@ def _simulate(slots: list[dict[str, float]], windows: list[Window], soc: float, 
             out.trzba += _sell(x, cfg) * x["pb"] / 1000
         elif vtw is not None and (s < vt_tgt - cfg.hysteresis_soc or (posledna == "N" and s < vt_tgt)):
             akcia = "N"  # nabíjanie vo VT – predaj neskôr pokryje aj drahší nákup
-            kwh = min(cfg.charge_kw * SLOT / 3600 + x["pb"], (vt_tgt - s) / 100 * kap)
+            kw = min(cfg.charge_kw, cfg.ev_bat_kw) if blk and cfg.ev_bat_kw is not None else cfg.charge_kw
+            kwh = min(kw * SLOT / 3600 + x["pb"], (vt_tgt - s) / 100 * kap)
             s += kwh / kap * 100
             out.nakup_vt_kwh += max(0.0, kwh - x["pb"])
         elif je_nt and (s < ciel - cfg.hysteresis_soc or (posledna == "N" and s < ciel)):  # rovnaká hysterézia ako odporúčanie
             akcia = "N"
-            kwh = min(cfg.charge_kw * SLOT / 3600 + x["pb"], (ciel - s) / 100 * kap)
+            kw = min(cfg.charge_kw, cfg.ev_bat_kw) if blk and cfg.ev_bat_kw is not None else cfg.charge_kw
+            kwh = min(kw * SLOT / 3600 + x["pb"], (ciel - s) / 100 * kap)
             s += kwh / kap * 100
             out.nakup_kwh += max(0.0, kwh - x["pb"])
         elif je_nt and cfg.balancing:

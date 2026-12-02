@@ -116,7 +116,9 @@
           "ev_plug_entity": "Is the EV connected?",
           "ev_charging_entity": "Is the EV charging?",
           "ev_power_entity": "Charger power",
-          "ev_current_unit": "Charging unit"
+          "ev_current_unit": "Charging unit",
+          "ev_soc_entity": "Car SOC",
+          "ev_capacity_kwh": "Car battery capacity"
         },
         "data_description": {
           "ev_switch_entity": "Entity that turns charging on and off: a switch, or a mode select (e.g. select.smartevse_mode).",
@@ -125,7 +127,9 @@
           "ev_plug_entity": "Optional. Connected / Disconnected sensor (e.g. sensor.smartevse_evplugstate).",
           "ev_charging_entity": "Optional. Charging sensor (e.g. sensor.smartevse_state) – used to detect a full battery in the Start time mode.",
           "ev_power_entity": "Optional. More precise than the estimate from current.",
-          "ev_current_unit": "Auto = from the entity. A for current (SmartEVSE), kW or W if the wallbox sets power (e.g. Huawei)."
+          "ev_current_unit": "Auto = from the entity. A for current (SmartEVSE), kW or W if the wallbox sets power (e.g. Huawei).",
+          "ev_soc_entity": "Optional, recommended. Car state of charge in % (e.g. from the Tesla integration). In AI mode AI Energy then schedules charging so the car reaches the target SOC in time and the home battery can be used for selling the rest of the time. Without it, in AI mode with low tariff the battery is held for the whole low tariff.",
+          "ev_capacity_kwh": "Usable capacity in kWh – used to calculate how much to charge."
         },
         "sections": {
           "pokrocile": {
@@ -347,7 +351,9 @@
           "ev_plug_entity": "Is the EV connected?",
           "ev_charging_entity": "Is the EV charging?",
           "ev_power_entity": "Charger power",
-          "ev_current_unit": "Charging unit"
+          "ev_current_unit": "Charging unit",
+          "ev_soc_entity": "Car SOC",
+          "ev_capacity_kwh": "Car battery capacity"
         },
         "data_description": {
           "ev_switch_entity": "Entity that turns charging on and off: a switch, or a mode select (e.g. select.smartevse_mode).",
@@ -356,7 +362,9 @@
           "ev_plug_entity": "Optional. Connected / Disconnected sensor (e.g. sensor.smartevse_evplugstate).",
           "ev_charging_entity": "Optional. Charging sensor (e.g. sensor.smartevse_state) – used to detect a full battery in the Start time mode.",
           "ev_power_entity": "Optional. More precise than the estimate from current.",
-          "ev_current_unit": "Auto = from the entity. A for current (SmartEVSE), kW or W if the wallbox sets power (e.g. Huawei)."
+          "ev_current_unit": "Auto = from the entity. A for current (SmartEVSE), kW or W if the wallbox sets power (e.g. Huawei).",
+          "ev_soc_entity": "Optional, recommended. Car state of charge in % (e.g. from the Tesla integration). In AI mode AI Energy then schedules charging so the car reaches the target SOC in time and the home battery can be used for selling the rest of the time. Without it, in AI mode with low tariff the battery is held for the whole low tariff.",
+          "ev_capacity_kwh": "Usable capacity in kWh – used to calculate how much to charge."
         },
         "sections": {
           "pokrocile": {
@@ -533,6 +541,9 @@
       },
       "marza": {
         "name": "Required margin"
+      },
+      "auto_ciel_soc": {
+        "name": "EV target SOC"
       }
     },
     "select": {
@@ -571,6 +582,9 @@
     "time": {
       "auto_cas": {
         "name": "EV start time"
+      },
+      "auto_nabite_do": {
+        "name": "EV ready by"
       }
     },
     "switch": {

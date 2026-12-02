@@ -8,7 +8,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import AiEnergyConfigEntry
-from .const import CONF_EV_MAX_A, CONF_EV_MIN_A, DEFAULT_EV_MAX_A, DEFAULT_EV_MIN_A, DOMAIN, EV_MANUAL_A, EV_SPOT_LIMIT, SET_CHARGE_KW, SET_MAX_SOC, SET_MIN_SOC, SET_MARGIN, SET_PV_CORRECTION, SET_THRESHOLD, CONF_PRICE_NT, DEFAULT_PRICE_NT, effective_sell_fee, margin_from_threshold
+from .const import CONF_EV_MAX_A, CONF_EV_MIN_A, DEFAULT_EV_MAX_A, DEFAULT_EV_MIN_A, DOMAIN, EV_MANUAL_A, EV_SPOT_LIMIT, EV_TARGET, SET_CHARGE_KW, SET_MAX_SOC, SET_MIN_SOC, SET_MARGIN, SET_PV_CORRECTION, SET_THRESHOLD, CONF_PRICE_NT, DEFAULT_PRICE_NT, effective_sell_fee, margin_from_threshold
 from .entity import device_info
 
 
@@ -32,6 +32,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: AiEnergyConfigEntry, asy
             EvNumber(entry, NumberEntityDescription(key=EV_SPOT_LIMIT, translation_key=EV_SPOT_LIMIT, icon="mdi:cash-minus",
                 native_min_value=-500, native_max_value=500, native_step=5, native_unit_of_measurement="€/MWh",
                 mode=NumberMode.BOX, entity_category=EntityCategory.CONFIG)),
+            EvNumber(entry, NumberEntityDescription(key=EV_TARGET, translation_key=EV_TARGET, icon="mdi:battery-charging-high",
+                native_min_value=20, native_max_value=100, native_step=5, native_unit_of_measurement=PERCENTAGE, mode=NumberMode.SLIDER)),
         ]
     async_add_entities(entities)
 
@@ -107,4 +109,6 @@ class EvNumber(RestoreNumber):
     async def async_set_native_value(self, value: float) -> None:
         self._entry.runtime_data.ev_settings[self.entity_description.key] = value
         self.async_write_ha_state()
+        if self.entity_description.key == EV_TARGET:
+            await self._entry.runtime_data.plan.async_request_refresh()  # plán nabíjania auta
         await self._entry.runtime_data.ev.async_request_refresh()

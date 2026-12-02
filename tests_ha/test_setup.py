@@ -161,3 +161,38 @@ async def test_optimizer_switch(hass):
     plan = hass.states.get("sensor.ai_energy_plan")
     assert plan.attributes["sloty"] and "P" in [x[2] for x in plan.attributes["sloty"]]
     assert hass.states.get("sensor.ai_energy_dovod").state not in ("", "unknown", None)
+
+
+async def test_ev_soc_schedule(hass):
+    """SOC auta + AI s NT: plán nabíjania auta v NT do konca hlavnej NT, batéria s ním ráta."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    start = dt_util.start_of_local_day()
+    period = [{"time": (start + timedelta(minutes=15 * i)).isoformat(), "price": 150} for i in range(96 * 2)]
+    hass.states.async_set("sensor.okte_prices_today", "100", {"period_data": period})
+    hass.states.async_set("sensor.battery_soc", "50", {"unit_of_measurement": "%"})
+    hass.states.async_set("sensor.tesla_battery", "50", {"unit_of_measurement": "%"})
+    hass.states.async_set("select.smartevse_mode", "Off", {"options": ["Off", "Normal"]})
+    hass.states.async_set("number.smartevse_charge_current_override", "16")
+    entry = MockConfigEntry(domain=DOMAIN, data={
+        "price_today": "sensor.okte_prices_today", "soc_entity": "sensor.battery_soc", "capacity_kwh": 10, "house_kwh_day": 12,
+        "has_ev": True, "ev_switch_entity": "select.smartevse_mode", "ev_on_option": "Normal", "ev_off_option": "Off",
+        "ev_current_entity": "number.smartevse_charge_current_override", "ev_soc_entity": "sensor.tesla_battery", "ev_capacity_kwh": 60,
+    })
+    entry.add_to_hass(hass)
+    with patch("custom_components.ai_energy.async_setup", return_value=True):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get("number.ai_energy_auto_ciel_soc").state == "100.0"
+    assert hass.states.get("time.ai_energy_auto_nabite_do") is not None
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.ai_energy_auto_rezim", "option": "ai"}, blocking=True)
+    await entry.runtime_data.plan.async_refresh()
+    evp = entry.runtime_data.plan.ev_plan
+    assert evp is not None and evp.sloty and evp.treba_kwh > 30
+    assert dt_util.as_local(dt_util.utc_from_timestamp(evp.termin)).strftime("%H:%M") == "05:45"
+    await entry.runtime_data.ev.async_refresh()
+    await hass.async_block_till_done()
+    attrs = hass.states.get("sensor.ai_energy_auto_dovod").attributes
+    assert attrs["soc_auta"] == 50 and attrs["plan"]["sloty"]

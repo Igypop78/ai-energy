@@ -43,6 +43,9 @@ from .const import (
     CONF_EV_PLUG,
     CONF_EV_POWER,
     CONF_EV_SWITCH,
+    CONF_EV_SOC,
+    CONF_EV_CAPACITY,
+    DEFAULT_EV_CAPACITY,
     CONF_EXPORT_KW,
     CONF_GRID_INVERT,
     CONF_GRID_POWER,
@@ -326,6 +329,8 @@ def _s_auto(hass: HomeAssistant, c: dict[str, Any]) -> vol.Schema:
             _opt(CONF_EV_PLUG, v(CONF_EV_PLUG)): EV_STATE,
             _opt(CONF_EV_CHARGING, v(CONF_EV_CHARGING)): EV_STATE,
             _opt(CONF_EV_POWER, c.get(CONF_EV_POWER)): POWER,
+            _opt(CONF_EV_SOC, c.get(CONF_EV_SOC)): SOC,
+            vol.Required(CONF_EV_CAPACITY, default=c.get(CONF_EV_CAPACITY, DEFAULT_EV_CAPACITY)): _num(5, 200, 1, "kWh"),
             **_adv(
                 {
                     vol.Required(CONF_EV_MIN_A, default=c.get(CONF_EV_MIN_A, DEFAULT_EV_MIN_A)): _num(1, 32, 1, "A"),
@@ -412,7 +417,7 @@ def _check_entities(*keys: str) -> Callable[[HomeAssistant, dict[str, Any]], dic
 
 
 def _check_auto(hass: HomeAssistant, d: dict[str, Any]) -> dict[str, str]:
-    err = _check_entities(CONF_EV_SWITCH, CONF_EV_CURRENT, CONF_EV_PLUG, CONF_EV_CHARGING)(hass, d)
+    err = _check_entities(CONF_EV_SWITCH, CONF_EV_CURRENT, CONF_EV_PLUG, CONF_EV_CHARGING, CONF_EV_SOC)(hass, d)
     if err:
         return err
     if _is_select(d.get(CONF_EV_SWITCH)) and len(_select_options(hass, d[CONF_EV_SWITCH])) < 2:

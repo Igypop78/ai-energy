@@ -116,7 +116,9 @@
           "ev_plug_entity": "Je auto pripojené?",
           "ev_charging_entity": "Nabíja auto?",
           "ev_power_entity": "Výkon nabíjačky",
-          "ev_current_unit": "Jednotka nabíjania"
+          "ev_current_unit": "Jednotka nabíjania",
+          "ev_soc_entity": "SOC auta",
+          "ev_capacity_kwh": "Kapacita batérie auta"
         },
         "data_description": {
           "ev_switch_entity": "Entita, ktorou sa nabíjanie zapína a vypína: vypínač, alebo výber režimu (napr. select.smartevse_mode).",
@@ -125,7 +127,9 @@
           "ev_plug_entity": "Voliteľné. Senzor typu Connected / Disconnected (napr. sensor.smartevse_evplugstate).",
           "ev_charging_entity": "Voliteľné. Senzor typu Charging (napr. sensor.smartevse_state) – podľa neho režim „Od času“ spozná, že je auto dobité.",
           "ev_power_entity": "Voliteľné. Presnejšie ako odhad z prúdu.",
-          "ev_current_unit": "Auto = podľa entity. A pri prúde (SmartEVSE), kW alebo W, ak wallbox nastavuje výkon (napr. Huawei)."
+          "ev_current_unit": "Auto = podľa entity. A pri prúde (SmartEVSE), kW alebo W, ak wallbox nastavuje výkon (napr. Huawei).",
+          "ev_soc_entity": "Voliteľné, odporúčané. Nabitie auta v % (napr. z integrácie Tesla). V režime AI potom AI Energy naplánuje nabíjanie tak, aby auto bolo na cieľovom SOC včas, a batéria sa v ostatnom čase môže využiť na predaj. Bez neho sa v režime AI s NT batéria šetrí celú NT.",
+          "ev_capacity_kwh": "Využiteľná kapacita v kWh – na výpočet, koľko treba nabiť."
         },
         "sections": {
           "pokrocile": {
@@ -347,7 +351,9 @@
           "ev_plug_entity": "Je auto pripojené?",
           "ev_charging_entity": "Nabíja auto?",
           "ev_power_entity": "Výkon nabíjačky",
-          "ev_current_unit": "Jednotka nabíjania"
+          "ev_current_unit": "Jednotka nabíjania",
+          "ev_soc_entity": "SOC auta",
+          "ev_capacity_kwh": "Kapacita batérie auta"
         },
         "data_description": {
           "ev_switch_entity": "Entita, ktorou sa nabíjanie zapína a vypína: vypínač, alebo výber režimu (napr. select.smartevse_mode).",
@@ -356,7 +362,9 @@
           "ev_plug_entity": "Voliteľné. Senzor typu Connected / Disconnected (napr. sensor.smartevse_evplugstate).",
           "ev_charging_entity": "Voliteľné. Senzor typu Charging (napr. sensor.smartevse_state) – podľa neho režim „Od času“ spozná, že je auto dobité.",
           "ev_power_entity": "Voliteľné. Presnejšie ako odhad z prúdu.",
-          "ev_current_unit": "Auto = podľa entity. A pri prúde (SmartEVSE), kW alebo W, ak wallbox nastavuje výkon (napr. Huawei)."
+          "ev_current_unit": "Auto = podľa entity. A pri prúde (SmartEVSE), kW alebo W, ak wallbox nastavuje výkon (napr. Huawei).",
+          "ev_soc_entity": "Voliteľné, odporúčané. Nabitie auta v % (napr. z integrácie Tesla). V režime AI potom AI Energy naplánuje nabíjanie tak, aby auto bolo na cieľovom SOC včas, a batéria sa v ostatnom čase môže využiť na predaj. Bez neho sa v režime AI s NT batéria šetrí celú NT.",
+          "ev_capacity_kwh": "Využiteľná kapacita v kWh – na výpočet, koľko treba nabiť."
         },
         "sections": {
           "pokrocile": {
@@ -533,6 +541,9 @@
       },
       "marza": {
         "name": "Požadovaná marža"
+      },
+      "auto_ciel_soc": {
+        "name": "Auto – cieľový SOC"
       }
     },
     "select": {
@@ -571,6 +582,9 @@
     "time": {
       "auto_cas": {
         "name": "Auto – čas štartu"
+      },
+      "auto_nabite_do": {
+        "name": "Auto – nabité do"
       }
     },
     "switch": {

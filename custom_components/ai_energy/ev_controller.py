@@ -28,6 +28,11 @@ from .const import (
     CONF_EV_PLUG,
     CONF_EV_POWER,
     CONF_EV_SWITCH,
+    CONF_EV_SOC,
+    CONF_EV_CAPACITY,
+    DEFAULT_EV_CAPACITY,
+    EV_TARGET,
+    EV_READY,
     CONF_GRID_INVERT,
     CONF_GRID_POWER,
     CONF_NT_INTERVALS,
@@ -49,7 +54,8 @@ from .const import (
     grid_limit_kw,
     has_ev,
 )
-from .ev import MODE_OFF, EvConfig, EvDecision, EvInputs, EvState, decide
+from .ev import MODE_AI, MODE_OFF, EvConfig, EvDecision, EvInputs, EvState, decide
+from .ev_plan import need_kwh
 from .plan_coordinator import PlanCoordinator, _kw
 from .prices import is_in_intervals, parse_intervals, price_at
 
@@ -72,6 +78,8 @@ def default_ev_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         EV_USE_PV: True,
         EV_USE_SPOT: False,
         EV_CONTROL: False,
+        EV_TARGET: 100.0,
+        EV_READY: time(6, 0),
     }
 
 
@@ -112,6 +120,55 @@ class EvController(DataUpdateCoordinator[dict[str, Any]]):
             house_kw=self.plan.house_kw,
             battery_charge_kw=float(self.plan.settings.get(SET_CHARGE_KW, 0)),
         )
+
+    # ------------------------------------------------------------ SOC auta a plán nabíjania
+
+    def car_soc(self) -> float | None:
+        st = self.hass.states.get(self.cfg.get(CONF_EV_SOC) or "")
+        try:
+            return float(st.state) if st is not None else None
+        except ValueError:
+            return None
+
+    def car_kw(self) -> float:
+        """Max. výkon nabíjania auta (kW) – wallbox, spoločný kábel, istič mínus dom."""
+        e = self.ev_config()
+        kw = e.max_a * e.wpa / 1000
+        if e.cable_kw > 0:
+            kw = min(kw, e.cable_kw)
+        if e.grid_limit_kw > 0:
+            kw = min(kw, max(0.0, e.grid_limit_kw - e.house_kw))
+        return kw
+
+    def min_kw(self) -> float:
+        e = self.ev_config()
+        return e.min_a * e.wpa / 1000
+
+    def car_need(self) -> float | None:
+        """kWh zo siete do cieľového SOC (None = SOC auta nepoznáme)."""
+        soc = self.car_soc()
+        if soc is None:
+            return None
+        return need_kwh(soc, float(self.settings.get(EV_TARGET, 100)), float(self.cfg.get(CONF_EV_CAPACITY) or DEFAULT_EV_CAPACITY))
+
+    def _plan_state(self, now: float, tz) -> tuple[bool | None, str]:
+        """Je aktuálny úsek v pláne nabíjania auta? + popis plánu."""
+        if self.settings[EV_MODE] != MODE_AI:
+            return None, ""
+        evp = getattr(self.plan, "ev_plan", None)
+        if evp is None:
+            return None, ""
+        slot0 = int(now - now % 900)
+        ciel = f"{float(self.settings.get(EV_TARGET, 100)):.0f} %"
+        do = datetime.fromtimestamp(evp.termin, tz).strftime("%H:%M") if evp.termin else ""
+        if evp.treba_kwh < 0.1:
+            return False, f"auto je na cieli {ciel}"
+        if not evp.sloty:
+            return False, f"do {do} sa nedá nabiť (chýba {evp.chyba_kwh:.1f} kWh)"
+        txt = f"plán {evp.plan_kwh:.0f} kWh na {ciel} do {do}, od {datetime.fromtimestamp(evp.od, tz).strftime('%H:%M')}"
+        if evp.chyba_kwh > 0.5:
+            txt += f" – nestihne {evp.chyba_kwh:.1f} kWh"
+        return slot0 in evp.sloty, txt
 
     @callback
     def async_track_inputs(self) -> None:
@@ -220,6 +277,7 @@ class EvController(DataUpdateCoordinator[dict[str, Any]]):
         p, rec = pd.get("plan"), pd.get("rec")
         prices = (self.plan.prices.data or {}).get("ceny", [])
         intervals = parse_intervals(c.get(CONF_NT_INTERVALS, DEFAULT_NT_INTERVALS))
+        sched, plan_txt = self._plan_state(ts, now.tzinfo)
 
         return EvInputs(
             now=ts,
@@ -242,6 +300,8 @@ class EvController(DataUpdateCoordinator[dict[str, Any]]):
             is_on=self._is_on(),
             current_a=self._current_a(),
             bat_charge_w=self._bat_charge_w(),
+            scheduled=sched,
+            plan_txt=plan_txt,
         )
 
     # ------------------------------------------------------------ výstup
@@ -297,4 +357,18 @@ class EvController(DataUpdateCoordinator[dict[str, Any]]):
             "pripojene": inp.connected,
             "nabija": inp.charging,
             "riadenie": control,
+            "soc_auta": self.car_soc(),
+            "plan": self._plan_attrs(),
+        }
+
+    def _plan_attrs(self) -> dict[str, Any] | None:
+        evp = getattr(self.plan, "ev_plan", None)
+        if evp is None:
+            return None
+        return {
+            "sloty": [[t, kw] for t, kw in sorted(evp.sloty.items())],
+            "treba_kwh": round(evp.treba_kwh, 1),
+            "plan_kwh": round(evp.plan_kwh, 1),
+            "chyba_kwh": round(evp.chyba_kwh, 1),
+            "termin": evp.termin,
         }

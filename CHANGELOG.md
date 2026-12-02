@@ -2,6 +2,23 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.16.0] – 2026-12-02
+
+### Pridané
+- **Plán nabíjania auta podľa SOC** (voliteľná entita *SOC auta* + *Kapacita batérie auta* v kroku Nabíjačka auta).
+  V režime **AI**:
+  - s čipom **Nízka tarifa** sa auto nabíja len v NT a plán úseky rozloží tak, aby bolo na konci hlavnej NT
+    (napr. 5:45) na **cieľovom SOC** (`number.ai_energy_auto_ciel_soc`, predvolene 100 %),
+  - bez čipu NT AI Energy vyberie najvýhodnejšie úseky (aj VT) do času **Nabité do** (`time.ai_energy_auto_nabite_do`)
+    – lacná tarifa, bez ušlého predaja z batérie.
+  Plán batérie sa prepočíta s autom: v úsekoch auta sa batéria nevybíja a nabíja len zvyškom spoločného kábla,
+  v ostatných úsekoch NT môže predávať. Karta Auto ukazuje cieľ, SOC auta a naplánované úseky.
+- Režimy **Hneď** a **Od času** majú prednosť – plán batérie so SOC auta počíta presne s časom nabitia.
+- Odhad dňa (odber zo siete) zahŕňa aj naplánované nabíjanie auta.
+
+### Zmenené
+- Bez SOC auta ostáva správanie z 0.15 (AI + NT → batéria sa šetrí celú NT).
+
 ## [0.15.0] – 2026-12-02
 
 ### Pridané

@@ -7,12 +7,12 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
   const E = {
     mode: 'sensor.ai_energy_odporucany_rezim', why: 'sensor.ai_energy_dovod', plan: 'sensor.ai_energy_plan',
     minSoc: 'number.ai_energy_min_soc', maxSoc: 'number.ai_energy_max_soc', marza: 'number.ai_energy_marza', minPrice: 'sensor.ai_energy_min_predajna_cena', vt: 'switch.ai_energy_nabijanie_vt', opt: 'switch.ai_energy_optimalizator',
     chargeKw: 'number.ai_energy_nabijaci_vykon', pvCorr: 'number.ai_energy_korekcia_fve',
-    evMode: 'select.ai_energy_auto_rezim', evTime: 'time.ai_energy_auto_cas', evA: 'number.ai_energy_auto_prud',
+    evMode: 'select.ai_energy_auto_rezim', evTime: 'time.ai_energy_auto_cas', evReady: 'time.ai_energy_auto_nabite_do', evTarget: 'number.ai_energy_auto_ciel_soc', evA: 'number.ai_energy_auto_prud',
     evWhy: 'sensor.ai_energy_auto_dovod', evCtl: 'switch.ai_energy_auto_riadenie', evNt: 'switch.ai_energy_auto_nt',
     balance: 'switch.ai_energy_balancovanie', batMode: 'select.ai_energy_bateria_rezim', batDur: 'select.ai_energy_bateria_rucne_na', batCtl: 'switch.ai_energy_bateria_riadenie',
     evPv: 'switch.ai_energy_auto_fve', evSpot: 'switch.ai_energy_auto_spot', evSpotP: 'number.ai_energy_auto_spot_cena'
@@ -278,7 +278,7 @@
   class IgyEvActionCard extends Base {
     _render() {
       if (!this._hass || !this._cfg) return;
-      if (!this._changed([E.evMode, E.evTime, E.evA, E.evWhy, E.evCtl, E.evNt, E.evPv, E.evSpot, E.evSpotP])) return;
+      if (!this._changed([E.evMode, E.evTime, E.evReady, E.evTarget, E.evA, E.evWhy, E.evCtl, E.evNt, E.evPv, E.evSpot, E.evSpotP])) return;
       const sel = this._s(E.evMode), why = this._s(E.evWhy);
       if (!sel || !why) { this._shell('Auto', 'mdi:car-electric', '', '<div class="msg">Nabíjanie auta nie je nastavené. V AI Energy → Konfigurovať zapni „Mám nabíjačku auta“.</div>'); return; }
       const a = why.attributes, mode = sel.state, ctl = (this._s(E.evCtl) || {}).state === 'on';
@@ -296,6 +296,20 @@
       if (mode === 'ai') {
         const on = (id) => (this._s(id) || {}).state === 'on';
         body += `<div class="chips">${[[E.evNt, 'Nízka tarifa'], [E.evPv, 'Prebytky FVE'], [E.evSpot, 'Lacný spot']].map(([id, t]) => `<span class="chip ${on(id) ? 'on' : ''}" data-chip="${id}">${on(id) ? '✓ ' : ''}${t}</span>`).join('')}</div>`;
+        if (a.soc_auta != null) {
+          // plán nabíjania podľa SOC auta
+          body += this._slider(E.evTarget, `Cieľ <small style="opacity:.7">(teraz ${fmt(a.soc_auta, 0)} %)</small>`, '#30d158', '%');
+          if (!on(E.evNt)) {
+            const rt = (this._s(E.evReady) || {}).state || '';
+            body += `<div class="row"><span class="l" data-mi="${E.evReady}">Nabité do<small>AI vyberie najvýhodnejšie úseky (aj VT)</small></span><input type="time" data-ready value="${esc(rt.slice(0, 5))}"></div>`;
+          }
+          const pl = a.plan;
+          if (pl && pl.sloty && pl.sloty.length) {
+            const hm = (t) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+            const bl = []; pl.sloty.forEach(([t]) => { const l = bl[bl.length - 1]; if (l && l[1] === t) l[1] = t + 900; else bl.push([t, t + 900]); });
+            body += `<div class="small" style="margin:2px 2px 6px">Plán: ${bl.map(([x, y]) => hm(x) + '–' + hm(y)).join(', ')} · ${fmt(pl.plan_kwh, 0)} kWh${pl.chyba_kwh > 0.5 ? ` · <span style="color:#ff9f0a">nestihne ${fmt(pl.chyba_kwh, 1)} kWh</span>` : ''}</div>`;
+          }
+        }
         if (on(E.evSpot)) body += this._stepper(E.evSpotP, 'Lacný spot do', 'nabíja, keď je spot pod touto cenou', 5, (v) => fmt(v / 1000, 3) + ' €/kWh');
       }
       const txt = (why.state || '').replace(/^Len odporúčanie \(Riadenie vypnuté\) – /, '');
@@ -306,6 +320,12 @@
     _wireExtra(r) {
       r.querySelectorAll('[data-mode]').forEach((el) => el.addEventListener('click', () => this._call('select', 'select_option', { entity_id: E.evMode, option: el.dataset.mode })));
       r.querySelectorAll('[data-chip]').forEach((el) => el.addEventListener('click', () => this._sw(el.dataset.chip, !el.classList.contains('on'))));
+      const rd = r.querySelector('[data-ready]');
+      if (rd) {
+        rd.addEventListener('focus', () => { this._busy = true; });
+        rd.addEventListener('blur', () => { this._busy = false; });
+        rd.addEventListener('change', () => { if (rd.value) this._call('time', 'set_value', { entity_id: E.evReady, time: rd.value + ':00' }); });
+      }
       const t = r.querySelector('[data-time]');
       if (t) {
         t.addEventListener('focus', () => { this._busy = true; });

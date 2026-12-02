@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from dataclasses import replace
+from datetime import datetime, time, timedelta
 import logging
 from typing import Any
 
@@ -44,6 +45,7 @@ from .const import (
     EV_MODE,
     EV_TIME,
     EV_USE_NT,
+    EV_READY,
     default_threshold,
     BAT_CONTROL,
     BAT_DUR,
@@ -65,8 +67,9 @@ from .const import (
 from .coordinator import PriceCoordinator
 from .inverter import AUTO, InverterState, grid_current, should_write_current, target_mode
 from .optimizer import Optimizer, recommend_opt
-from .ev import grid_charge_blocks
-from .planner import MODE_GRID, MODE_NORMAL, MODE_SELL, PlanConfig, Recommendation, build_slots, day_totals, nt_windows, plan, recommend
+from .ev import MODE_AI, MODE_OFF, grid_charge_blocks
+from .ev_plan import EvPlan, blocks as ev_blocks_of, main_nt_end, next_time, schedule as ev_schedule
+from .planner import MODE_GRID, MODE_NORMAL, MODE_SELL, PlanConfig, Recommendation, build_slots, day_totals, is_nt, nt_windows, plan, recommend
 from .prices import parse_intervals, parse_pv
 
 _LOGGER = logging.getLogger(__name__)
@@ -114,6 +117,7 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.settings = settings
         self._last_mode: str | None = None
         self._optimizer = Optimizer()
+        self.ev_plan: EvPlan | None = None
         self._house_hist: float | None = None  # priemerná spotreba domu z histórie (kW)
         self._house_hist_at = None
         self.bat: dict[str, Any] = {BAT_CONTROL: False, BAT_MODE: AUTO, BAT_DUR: "2h", BAT_UNTIL: None}
@@ -169,18 +173,29 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             balancing=bool(s.get(SET_BALANCING, False)),
             vt_charge=bool(s.get(SET_VT_CHARGE, False)),
             ev_blocks=tuple(self.ev_blocks()),
+            ev_bat_kw=self._ev_bat_kw(),
         )
+
+    def _ev_bat_kw(self) -> float | None:
+        """Koľko smie batéria nabíjať zo siete, keď nabíja auto (zvyšok spoločného kábla)."""
+        rd = getattr(self.entry, "runtime_data", None)
+        cable = float(self.cfg.get(CONF_CABLE_KW) or 0)
+        if rd is None or rd.ev is None or cable <= 0:
+            return None
+        return max(0.0, cable - rd.ev.car_kw())
 
     def ev_blocks(self) -> list[tuple[int, int]]:
         """Kedy auto nabíja zo siete – vtedy sa batéria nevybíja (predaj / bežná prevádzka by išli do auta)."""
         rd = getattr(self.entry, "runtime_data", None)
         ev = rd.ev if rd else None
-        if ev is None or not ev.data:
+        if ev is None:
             return []
-        d, s = ev.data, ev.settings
+        d, s = ev.data or {}, ev.settings
         now = dt_util.utcnow().timestamp()
         tz = dt_util.get_default_time_zone()
         intervals = _intervals(self.cfg.get(CONF_NT_INTERVALS, DEFAULT_NT_INTERVALS))
+        need = ev.car_need() if ev.settings.get(EV_MODE) != MODE_OFF else None
+        car_kw = ev.car_kw()
         t = s.get(EV_TIME)
         loc = dt_util.now()
         time_ts = datetime.combine(loc.date(), t, tzinfo=loc.tzinfo).timestamp() if t else None
@@ -196,6 +211,32 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             nt_periods=nt_windows(int(now), tz, intervals) if intervals else [],
             time_ts=time_ts,
             time_active=ev.state.time_active,
+            soc_known=need is not None,
+            need_s=need / car_kw * 3600 if need is not None and car_kw > 0 else None,
+        )
+
+    def _ev_schedule(self, p, slots: list[dict[str, float]], now: float, tz, cfg: PlanConfig) -> EvPlan | None:
+        """AI režim so SOC auta: vyber úseky nabíjania auta (do konca hlavnej NT, alebo do „Nabité do“)."""
+        rd = getattr(self.entry, "runtime_data", None)
+        ev = rd.ev if rd else None
+        if ev is None or ev.settings.get(EV_MODE) != MODE_AI:
+            return None
+        need = ev.car_need()
+        if need is None or (ev.data or {}).get("pripojene") is False:
+            return None
+        nt_only = bool(ev.settings.get(EV_USE_NT)) and bool(cfg.nt_intervals)
+        if nt_only:
+            termin = main_nt_end(now, tz, cfg.nt_intervals)
+        else:
+            r = ev.settings.get(EV_READY) or time(6, 0)
+            termin = next_time(now, tz, r.hour * 60 + r.minute)
+        nt = {int(x["t"]): bool(cfg.nt_intervals) and is_nt(int(x["t"]), tz, cfg.nt_intervals) for x in slots}
+        buy = {t: (cfg.price_nt if v else cfg.price_vt) for t, v in nt.items()}
+        sell = {int(x["t"]): x["s"] for x in slots}
+        prev = self.ev_plan.sloty if self.ev_plan else None
+        return ev_schedule(
+            now, need, ev.car_kw(), termin, p.sloty, buy, sell, nt, nt_only,
+            battery_charge_kw=cfg.charge_kw, cable_kw=float(self.cfg.get(CONF_CABLE_KW) or 0), min_kw=ev.min_kw(), prev=prev,
         )
 
     async def _async_update_house(self) -> None:
@@ -248,6 +289,12 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pv, house = _kw(self.hass, c.get(CONF_PV_POWER)), self.house_now_kw()
         return pv - house if pv is not None and house is not None else None
 
+    async def _run_plan(self, opt: bool, slots, now: float, soc: float, tz, cfg: PlanConfig):
+        if opt:
+            # výpočet tabuľky trvá desatiny sekundy – mimo event loop; pri rovnakých vstupoch sa použije uložená
+            return await self.hass.async_add_executor_job(self._optimizer.run, slots, now, soc, tz, cfg, self._last_mode)
+        return plan(slots, now, soc, tz, cfg, self._last_mode)
+
     async def _async_update_data(self) -> dict[str, Any]:
         await self._async_update_house()
         cfg = self.plan_config()
@@ -273,13 +320,19 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         slots = build_slots(prices, pv, int(now - now % 900), cfg, tz)
         opt = bool(self.settings.get(SET_OPTIMIZER))
-        if opt:
-            # výpočet tabuľky trvá desatiny sekundy – mimo event loop; pri rovnakých vstupoch sa použije uložená
-            p = await self.hass.async_add_executor_job(self._optimizer.run, slots, now, soc, tz, cfg, self._last_mode)
-        else:
-            p = plan(slots, now, soc, tz, cfg, self._last_mode)
+        p = await self._run_plan(opt, slots, now, soc, tz, cfg)
+        # plán nabíjania auta (AI + SOC auta): úseky vyberie podľa plánu batérie, potom sa batéria prepočíta s autom
+        try:
+            evp = self._ev_schedule(p, slots, now, tz, cfg)
+        except Exception as err:  # noqa: BLE001 – plán batérie musí bežať aj keby plán auta zlyhal
+            _LOGGER.warning("AI Energy: plán nabíjania auta zlyhal: %s", err)
+            evp = None
+        self.ev_plan = evp
+        if evp and evp.sloty:
+            cfg = replace(cfg, ev_blocks=tuple(sorted([*cfg.ev_blocks, *ev_blocks_of(evp.sloty)])))
+            p = await self._run_plan(opt, slots, now, soc, tz, cfg)
 
-        p.dni = day_totals(p.sloty, slots, soc, cfg, tz, now)
+        p.dni = day_totals(p.sloty, slots, soc, cfg, tz, now, ev_slots=evp.sloty if evp else None)
         pv_kw = _kw(self.hass, c.get(CONF_PV_POWER))
         if pv_kw is None:  # bez merania výkonu FVE použi predpoveď aktuálneho slotu
             cur = next((x for x in slots if x["t"] == int(now - now % 900)), None)

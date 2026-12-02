@@ -61,6 +61,13 @@ balancovanie, min SOC, max SOC nabíjania zo siete, nabíjací výkon, korekcia 
 | `switch.ai_energy_auto_riadenie` | **Vypnuté = len odporúča** (nič neprepína), zapnuté = nastavuje nabíjačku. |
 | `sensor.ai_energy_auto_dovod` | Čo nabíjanie robí a prečo, napr. *„AI: prebytok FVE 5.2 kW – 7 A (4.8 kW)“*. |
 | `switch.ai_energy_auto_nt` / `_fve` / `_spot`, `number.ai_energy_auto_spot_cena` | Z čoho smie nabíjať režim AI. |
+| `number.ai_energy_auto_ciel_soc`, `time.ai_energy_auto_nabite_do` | Cieľový SOC auta a dokedy nabiť (len so *SOC auta*). |
+
+**Plán nabíjania auta podľa SOC** (voliteľné – v sprievodcovi *SOC auta* a *Kapacita batérie auta*): v režime AI
+s čipom *Nízka tarifa* sa auto nabíja len v NT tak, aby na konci hlavnej NT malo cieľový SOC; bez čipu AI Energy
+vyberie najvýhodnejšie úseky (aj VT) do času *Nabité do*. Plán batérie s autom počíta – kým auto nabíja zo siete,
+batéria sa nevybíja (išla by do auta) a nabíja len zvyškom spoločného kábla. Režimy *Hneď* a *Od času* majú prednosť.
+Bez SOC auta sa v režime AI s NT batéria šetrí celú NT.
 
 Režimy:
 
