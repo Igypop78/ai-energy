@@ -2,6 +2,11 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.18.1] – 2026-12-02
+
+### Opravené
+- Rovnaký obsah ako 0.18.0 – nové vydanie, lebo GitHub nezobrazoval vydania 0.17–0.18 v zozname vydaní (Marketplace ich neponúkal).
+
 ## [0.18.0] – 2026-12-02
 
 ### Zmenené
