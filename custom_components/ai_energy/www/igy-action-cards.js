@@ -7,10 +7,10 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
   const E = {
     mode: 'sensor.ai_energy_odporucany_rezim', why: 'sensor.ai_energy_dovod', plan: 'sensor.ai_energy_plan',
-    minSoc: 'number.ai_energy_min_soc', maxSoc: 'number.ai_energy_max_soc', marza: 'number.ai_energy_marza', minPrice: 'sensor.ai_energy_min_predajna_cena', vt: 'switch.ai_energy_nabijanie_vt',
+    minSoc: 'number.ai_energy_min_soc', maxSoc: 'number.ai_energy_max_soc', marza: 'number.ai_energy_marza', minPrice: 'sensor.ai_energy_min_predajna_cena', vt: 'switch.ai_energy_nabijanie_vt', opt: 'switch.ai_energy_optimalizator',
     chargeKw: 'number.ai_energy_nabijaci_vykon', pvCorr: 'number.ai_energy_korekcia_fve',
     evMode: 'select.ai_energy_auto_rezim', evTime: 'time.ai_energy_auto_cas', evA: 'number.ai_energy_auto_prud',
     evWhy: 'sensor.ai_energy_auto_dovod', evCtl: 'switch.ai_energy_auto_riadenie', evNt: 'switch.ai_energy_auto_nt',
@@ -159,7 +159,7 @@
     _render() {
       if (!this._hass || !this._cfg) return;
       const pid = this._powerId();
-      if (!this._changed([E.mode, E.why, E.plan, E.minSoc, E.maxSoc, E.marza, E.minPrice, E.vt, E.chargeKw, E.pvCorr, E.batMode, E.batDur, E.batCtl, E.balance, pid].filter(Boolean))) return;
+      if (!this._changed([E.mode, E.why, E.plan, E.minSoc, E.maxSoc, E.marza, E.minPrice, E.vt, E.opt, E.chargeKw, E.pvCorr, E.batMode, E.batDur, E.batCtl, E.balance, pid].filter(Boolean))) return;
       const m = this._s(E.mode);
       if (!m) { this._shell('AI nastavenia', 'mdi:home-battery', '', '<div class="msg">Nenašiel som AI Energy. Nainštaluj a nastav integráciu AI Energy.</div>'); return; }
       const ap = m.attributes.aplikovany_rezim || m.state, man = !!m.attributes.rucne;
@@ -204,6 +204,7 @@
           body += `<div class="row"><span class="l" data-mi="${E.batDur}">Ručný režim na<small>po uplynutí sa vráti na Auto</small></span></div><div class="chips" style="margin-top:-4px">${DUR.map(([k, t]) => `<span class="chip ${k === dur ? 'on' : ''}" data-dur="${k}">${t}</span>`).join('')}</div>`;
         }
         body += `<div class="sub">Batéria</div>`
+          + this._toggle(E.opt, 'Optimalizátor plánu', 'plán s najvyšším ziskom namiesto pravidiel – sám rozhodne, kedy nabiť, predať či šetriť')
           + this._slider(E.minSoc, 'Min SOC na konci dňa', '#64d2ff', '%')
           + `<div class="small" style="margin:-2px 2px 6px">predaj skončí tak, aby po spotrebe domu do ďalšej NT ostala batéria na tejto hodnote</div>`
           + this._slider(E.maxSoc, 'Max SOC nabíjania zo siete', '#ff453a', '%')

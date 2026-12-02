@@ -11,7 +11,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import AiEnergyConfigEntry
-from .const import BAT_CONTROL, SET_BALANCING, SET_VT_CHARGE, DOMAIN, EV_CONTROL, EV_USE_NT, EV_USE_PV, EV_USE_SPOT, inverter_enabled
+from .const import BAT_CONTROL, SET_BALANCING, SET_OPTIMIZER, SET_VT_CHARGE, DOMAIN, EV_CONTROL, EV_USE_NT, EV_USE_PV, EV_USE_SPOT, inverter_enabled
 from .entity import device_info
 
 SWITCHES = (
@@ -27,6 +27,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: AiEnergyConfigEntry, asy
         async_add_entities(EvSwitch(entry, d) for d in SWITCHES)
     async_add_entities([
         SettingSwitch(entry, SwitchEntityDescription(key=SET_BALANCING, translation_key=SET_BALANCING, icon="mdi:battery-sync", entity_category=EntityCategory.CONFIG)),
+        SettingSwitch(entry, SwitchEntityDescription(key=SET_OPTIMIZER, translation_key=SET_OPTIMIZER, icon="mdi:chart-bell-curve-cumulative", entity_category=EntityCategory.CONFIG)),
         SettingSwitch(entry, SwitchEntityDescription(key=SET_VT_CHARGE, translation_key=SET_VT_CHARGE, icon="mdi:transmission-tower-import", entity_category=EntityCategory.CONFIG)),
     ])
     if inverter_enabled({**entry.data, **entry.options}):

@@ -1,0 +1,111 @@
+"""Testy optimalizátora (bez Home Assistant)."""
+
+from pathlib import Path
+import sys
+import time
+import types
+
+import pytest
+
+_dir = Path(__file__).parents[1] / "custom_components" / "ai_energy"
+if "aie" not in sys.modules:
+    pkg = types.ModuleType("aie")
+    pkg.__path__ = [str(_dir)]
+    sys.modules["aie"] = pkg
+from aie import optimizer as O, planner as P  # noqa: E402
+
+from test_planner import TZ, prices, run as _run_classic, sun, ts  # noqa: E402,F401
+
+
+def run(now, soc, price_fn, cfg, pv=()):
+    sl = P.build_slots(prices(price_fn), list(pv), int(now - now % 900), cfg)
+    opt = O.Optimizer()
+    return sl, opt.run(sl, now, soc, TZ, cfg)
+
+
+BASE = dict(capacity_kwh=34, min_soc=10, max_soc=100, charge_kw=10, export_kw=10, threshold=233, sell_fee=15, price_nt=120, price_vt=210, house_kw=0.8)
+
+
+def spicka(h):
+    if 15 <= h < 19:
+        return 850
+    if 6 <= h < 9 or 19 <= h < 22:
+        return 300
+    return 150 if h >= 9 else 100
+
+
+def _akcie(p, od, do):
+    return [a for t, _, a in p.sloty if od <= t < do]
+
+
+def test_vt_charging_found_by_optimizer():
+    cfg = P.PlanConfig(**BASE, vt_charge=True)
+    t0 = time.perf_counter()
+    sl, p = run(ts(28, 10), 15, spicka, cfg)
+    assert time.perf_counter() - t0 < 5
+    assert "N" in _akcie(p, ts(28, 10), ts(28, 13, 45))  # vo VT pred poobednou NT
+    assert _akcie(p, ts(28, 15), ts(28, 19)).count("P") >= 12  # špička vrátane NT úsekov 15:00–15:45
+    assert p.nakup_vt_kwh > 3
+    rec = O.recommend_opt(p, sl, p.sloty[0][0] + 60, 15, cfg, TZ)
+    assert rec.rezim in (P.MODE_NORMAL, P.MODE_GRID, P.MODE_CHARGE)
+
+
+def test_no_vt_charging_when_switched_off():
+    cfg = P.PlanConfig(**BASE)
+    _, p = run(ts(28, 10), 15, spicka, cfg)
+    assert p.nakup_vt_kwh == 0
+    assert "N" not in _akcie(p, ts(28, 10), ts(28, 13, 45))
+
+
+def test_optimizer_beats_or_matches_classic():
+    cfg = P.PlanConfig(**BASE, vt_charge=True)
+    sl, p = run(ts(28, 10), 15, spicka, cfg)
+    _, pc = _run_classic(ts(28, 10), 15, price_fn=spicka, cfg=cfg)
+    zisk = lambda x: x.trzba - x.nakup_eur  # noqa: E731
+    # porovnanie na rovnakom horizonte (rozdiel v koncovom SOC je malý – tolerancia)
+    assert zisk(p) >= zisk(pc) - 1.0
+
+
+def test_small_spread_no_selling_below_margin():
+    # predaj 220: 220 − 15 − opotrebenie 45 − marža 40 = 120 < hodnota energie (NT 133) → nepredáva sa
+    cfg = P.PlanConfig(**BASE)
+    _, p = run(ts(28, 10), 50, lambda h: 220 if 17 <= h < 20 else 150, cfg)
+    assert "P" not in [a for _, _, a in p.sloty]
+
+
+def test_charge_in_nt_for_evening_peak_and_recommend():
+    cfg = P.PlanConfig(**BASE)
+    sl, p = run(ts(28, 23, 50), 15, lambda h: 500 if 7 <= h < 9 else 150, cfg)
+    assert "N" in _akcie(p, ts(28, 23, 45), ts(29, 5, 45))
+    assert "P" in _akcie(p, ts(29, 7), ts(29, 9))
+    rec = O.recommend_opt(p, sl, ts(28, 23, 50), 15, cfg, TZ)
+    assert rec.rezim == P.MODE_CHARGE and rec.dovod.startswith("NT nabíjanie")
+    w = next(x for x in p.okna if x.nt_od == ts(28, 23, 45))
+    assert w.ciel > 50 and w.hranica == pytest.approx(500)
+
+
+def test_balancing_holds_charge_in_nt():
+    cfg = P.PlanConfig(**BASE, balancing=True)
+    sl, p = run(ts(28, 23, 50), 60, lambda h: 150, cfg)
+    nt = _akcie(p, ts(28, 23, 45), ts(29, 5, 45))
+    assert set(nt) <= {"N", "B"} and nt[-1] == "B"
+    assert max(s for t, s, _ in p.sloty if t < ts(29, 5, 45)) == pytest.approx(100, abs=0.5)
+
+
+def test_pv_surplus_and_negative_price():
+    cfg = P.PlanConfig(**BASE)
+    pv = [(ts(28, h, m), 6.0) for h in range(10, 15) for m in (0, 30)]
+    sl, p = run(ts(28, 9), 95, lambda h: -20 if 10 <= h < 15 else 150, cfg, pv=pv)
+    assert all(a != "P" for t, _, a in p.sloty if ts(28, 10) <= t < ts(28, 15))
+    rec = O.recommend_opt(p, sl, ts(28, 11), 100, cfg, TZ, pv_kw=6)
+    assert rec.rezim in (P.MODE_NO_EXPORT, P.MODE_NORMAL)
+
+
+def test_cache_reuses_table():
+    cfg = P.PlanConfig(**BASE)
+    sl = P.build_slots(prices(spicka), [], ts(28, 10), cfg)
+    opt = O.Optimizer()
+    opt.run(sl, ts(28, 10), 30, TZ, cfg)
+    t0 = time.perf_counter()
+    opt.run(sl, ts(28, 10, 5), 31, TZ, cfg)
+    assert time.perf_counter() - t0 < 0.3

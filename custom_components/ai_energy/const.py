@@ -50,6 +50,7 @@ DEFAULT_PV_TOMORROW = "sensor.solcast_pv_forecast_forecast_tomorrow"
 SET_THRESHOLD = "prah_predaja"  # do 0.11 – nahradené maržou (migrácia)
 SET_MARGIN = "marza"  # požadovaná marža €/MWh – z nej sa počíta min. predajná cena NT / VT
 SET_VT_CHARGE = "nabijanie_vt"  # switch – nabíjať aj vo VT, ak sa to oplatí
+SET_OPTIMIZER = "optimalizator"  # switch – plán z optimalizátora (max. zisk) namiesto klasických pravidiel
 SET_MIN_SOC = "min_soc"
 SET_MAX_SOC = "max_soc"
 SET_CHARGE_KW = "nabijaci_vykon"

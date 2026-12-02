@@ -2,6 +2,14 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.13.0] – 2026-12-02
+
+### Pridané
+- **Optimalizátor plánu** (`switch.ai_energy_optimalizator`, predvolene vypnutý): plán s najvyšším čistým ziskom
+  (predaj − nákup NT/VT − opotrebenie − marža) cez dynamické programovanie namiesto pravidiel. Rovnaký výstup
+  (sloty, okná, odporúčaný režim), takže karty, menič aj auto fungujú bez zmeny. Malá pokuta za zmenu režimu bráni
+  zbytočnému prepínaniu. Prepínač aj na karte batérie (sekcia Batéria).
+
 ## [0.12.0] – 2026-12-02
 
 ### Pridané

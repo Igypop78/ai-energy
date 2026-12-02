@@ -594,6 +594,9 @@
       },
       "nabijanie_vt": {
         "name": "Nabíjanie aj vo VT"
+      },
+      "optimalizator": {
+        "name": "Optimalizátor plánu"
       }
     }
   },

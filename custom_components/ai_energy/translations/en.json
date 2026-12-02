@@ -594,6 +594,9 @@
       },
       "nabijanie_vt": {
         "name": "Charge in high tariff too"
+      },
+      "optimalizator": {
+        "name": "Plan optimizer"
       }
     }
   },

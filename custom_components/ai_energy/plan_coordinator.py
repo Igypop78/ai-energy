@@ -40,6 +40,7 @@ from .const import (
     SET_PV_CORRECTION,
     SET_MARGIN,
     SET_VT_CHARGE,
+    SET_OPTIMIZER,
     default_threshold,
     BAT_CONTROL,
     BAT_DUR,
@@ -60,6 +61,7 @@ from .const import (
 )
 from .coordinator import PriceCoordinator
 from .inverter import AUTO, InverterState, grid_current, should_write_current, target_mode
+from .optimizer import Optimizer, recommend_opt
 from .planner import PlanConfig, build_slots, plan, recommend
 from .prices import parse_intervals, parse_pv
 
@@ -107,6 +109,7 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.prices = prices
         self.settings = settings
         self._last_mode: str | None = None
+        self._optimizer = Optimizer()
         self._house_hist: float | None = None  # priemerná spotreba domu z histórie (kW)
         self._house_hist_at = None
         self.bat: dict[str, Any] = {BAT_CONTROL: False, BAT_MODE: AUTO, BAT_DUR: "2h", BAT_UNTIL: None}
@@ -237,14 +240,22 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 pv.extend(parse_pv(st.attributes))
 
         slots = build_slots(prices, pv, int(now - now % 900), cfg, tz)
-        p = plan(slots, now, soc, tz, cfg, self._last_mode)
+        opt = bool(self.settings.get(SET_OPTIMIZER))
+        if opt:
+            # výpočet tabuľky trvá desatiny sekundy – mimo event loop; pri rovnakých vstupoch sa použije uložená
+            p = await self.hass.async_add_executor_job(self._optimizer.run, slots, now, soc, tz, cfg, self._last_mode)
+        else:
+            p = plan(slots, now, soc, tz, cfg, self._last_mode)
 
         pv_kw = _kw(self.hass, c.get(CONF_PV_POWER))
         if pv_kw is None:  # bez merania výkonu FVE použi predpoveď aktuálneho slotu
             cur = next((x for x in slots if x["t"] == int(now - now % 900)), None)
             pv_kw = cur["pv"] * 4 if cur else 0.0
         house_kw = self.house_now_kw()  # okamžitá spotreba domu, ak je senzor domu výkonový
-        rec = recommend(p, slots, now, soc, cfg, tz, self._last_mode, pv_kw=pv_kw, house_kw=house_kw)
+        if opt:
+            rec = recommend_opt(p, slots, now, soc, cfg, tz, pv_kw=pv_kw, house_kw=house_kw)
+        else:
+            rec = recommend(p, slots, now, soc, cfg, tz, self._last_mode, pv_kw=pv_kw, house_kw=house_kw)
         self._last_mode = rec.rezim
         out = {"plan": p, "rec": rec, "dovod": rec.dovod, "cfg": cfg, "soc": soc, "ciel": rec.rezim, "rucne": False, "rucne_do": None}
         if inverter_enabled(c):

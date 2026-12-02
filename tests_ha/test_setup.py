@@ -134,3 +134,27 @@ async def test_margin_and_vt_charging(hass):
     await hass.async_block_till_done()
     cfg = entry.runtime_data.plan.plan_config()
     assert cfg.vt_charge is True and round(cfg.threshold) == 233 and round(cfg.threshold_vt) == 333
+
+
+async def test_optimizer_switch(hass):
+    """Prepínač optimalizátora: plán sa prepočíta optimalizátorom (v executore) a odporúčanie má dôvod."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    start = dt_util.start_of_local_day()
+    period = [{"time": (start + timedelta(minutes=15 * i)).isoformat(), "price": 800 if 68 <= i % 96 < 76 else 120} for i in range(96 * 2)]
+    hass.states.async_set("sensor.okte_prices_today", "100", {"period_data": period})
+    hass.states.async_set("sensor.battery_soc", "60", {"unit_of_measurement": "%"})
+    entry = MockConfigEntry(domain=DOMAIN, data={"price_today": "sensor.okte_prices_today", "soc_entity": "sensor.battery_soc", "capacity_kwh": 10, "house_kwh_day": 12})
+    entry.add_to_hass(hass)
+    with patch("custom_components.ai_energy.async_setup", return_value=True):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert hass.states.get("switch.ai_energy_optimalizator").state == "off"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.ai_energy_optimalizator"}, blocking=True)
+    await entry.runtime_data.plan.async_refresh()
+    await hass.async_block_till_done()
+    plan = hass.states.get("sensor.ai_energy_plan")
+    assert plan.attributes["sloty"] and "P" in [x[2] for x in plan.attributes["sloty"]]
+    assert hass.states.get("sensor.ai_energy_dovod").state not in ("", "unknown", None)
