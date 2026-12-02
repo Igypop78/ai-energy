@@ -151,12 +151,13 @@ def test_grid_charge_blocks():
 
     nt = [(ts(28, 23, 45), ts(29, 5, 45)), (ts(29, 13, 45), ts(29, 15, 45))]
     now = ts(28, 20)
-    # AI + NT, pripojené: všetky budúce NT
-    assert EV.grid_charge_blocks(now, "ai", True, False, None, True, nt) == nt
-    # odpojené alebo vypnuté: nič
-    assert EV.grid_charge_blocks(now, "ai", False, False, None, True, nt) == []
-    # v NT, auto už nenabíja (dobité): prebiehajúca NT sa neblokuje
-    assert EV.grid_charge_blocks(ts(29, 2), "ai", True, False, None, True, nt) == [nt[1]]
+    # AI + NT bez SOC auta: batéria sa šetrí len keď auto naozaj nabíja (hodinu dopredu, prepočet každú minútu)
+    assert EV.grid_charge_blocks(now, "ai", True, False, None, True, nt) == []
+    assert EV.grid_charge_blocks(ts(29, 1, 5), "ai", True, True, "nt", True, nt, charging=True) == [(ts(29, 1), ts(29, 2))]
+    # wallbox zapnutý, ale auto si neberie (plné) → nič
+    assert EV.grid_charge_blocks(ts(29, 1, 5), "ai", True, True, "nt", True, nt, charging=False) == []
+    # odpojené: nič
+    assert EV.grid_charge_blocks(ts(29, 1, 5), "ai", False, True, "nt", True, nt) == []
     # nabíja teraz ručne: hodina dopredu
     assert EV.grid_charge_blocks(ts(28, 18, 5), "now", True, True, "rucne", False, nt) == [(ts(28, 18), ts(28, 19))]
     # z prebytkov FVE batériu neobmedzuje

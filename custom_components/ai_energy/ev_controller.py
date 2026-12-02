@@ -119,6 +119,7 @@ class EvController(DataUpdateCoordinator[dict[str, Any]]):
             cable_kw=float(c.get(CONF_CABLE_KW, DEFAULT_CABLE_KW) or 0),
             house_kw=self.plan.house_kw,
             battery_charge_kw=float(self.plan.settings.get(SET_CHARGE_KW, 0)),
+            car_priority=self.plan.car_priority(),
         )
 
     # ------------------------------------------------------------ SOC auta a plán nabíjania

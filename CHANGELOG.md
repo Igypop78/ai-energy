@@ -11,13 +11,17 @@ Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie 
     (napr. 5:45) na **cieľovom SOC** (`number.ai_energy_auto_ciel_soc`, predvolene 100 %),
   - bez čipu NT AI Energy vyberie najvýhodnejšie úseky (aj VT) do času **Nabité do** (`time.ai_energy_auto_nabite_do`)
     – lacná tarifa, bez ušlého predaja z batérie.
-  Plán batérie sa prepočíta s autom: v úsekoch auta sa batéria nevybíja a nabíja len zvyškom spoločného kábla,
-  v ostatných úsekoch NT môže predávať. Karta Auto ukazuje cieľ, SOC auta a naplánované úseky.
+  Plán batérie sa prepočíta s autom: v úsekoch auta sa batéria nevybíja, v ostatných úsekoch NT môže predávať.
+  Karta Auto ukazuje cieľ, SOC auta a naplánované úseky.
+- **Auto má na spoločnom kábli prednosť**, ak je nastavená entita nabíjacieho prúdu meniča a riadenie batérie je
+  zapnuté: batéria zníži nabíjací prúd na zvyšok kábla (aj keď auto na rezervu len čaká). Bez nej ostáva prednosť
+  batérie (inak by sa kábel preťažil).
 - Režimy **Hneď** a **Od času** majú prednosť – plán batérie so SOC auta počíta presne s časom nabitia.
 - Odhad dňa (odber zo siete) zahŕňa aj naplánované nabíjanie auta.
 
 ### Zmenené
-- Bez SOC auta ostáva správanie z 0.15 (AI + NT → batéria sa šetrí celú NT).
+- Bez SOC auta sa batéria v režime AI s NT šetrí **len keď auto naozaj nabíja** (meraný odber / stav nabíjania),
+  nie celú NT dopredu.
 
 ## [0.15.0] – 2026-12-02
 

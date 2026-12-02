@@ -59,6 +59,7 @@ def grid_current(
     grid_limit_kw: float = 0.0,
     grid_import_kw: float | None = None,
     ev_charging: bool = False,
+    ev_want_kw: float = 0.0,
     current_a: float | None = None,
     max_a: float = 1e9,
 ) -> int | None:
@@ -67,9 +68,9 @@ def grid_current(
         return None
     kw = charge_kw
     if cable_kw > 0:
-        kw = min(kw, cable_kw)  # batéria má na spoločnom kábli prednosť pred autom
-    if grid_limit_kw > 0 and grid_import_kw is not None and not ev_charging:
-        # istič: auto už uberá samo; keď nenabíja, uberie batéria o to, o čo je odber nad limitom
+        kw = min(kw, max(0.0, cable_kw - ev_want_kw))  # auto má na spoločnom kábli prednosť – batéria dostane zvyšok
+    if grid_limit_kw > 0 and grid_import_kw is not None and (ev_want_kw > 0 or not ev_charging):
+        # istič: keď je odber nad limitom, uberie batéria (auto má prednosť)
         now_kw = (current_a or 0) * voltage / 1000
         over = grid_import_kw - grid_limit_kw
         if over > 0:

@@ -38,6 +38,7 @@ class EvConfig:
     cable_kw: float = 0.0  # spoločný limit nabíjania batérie + auta, 0 = bez limitu
     house_kw: float = 0.8  # odhad spotreby domu, ak nemáme meranie odberu
     battery_charge_kw: float = 0.0  # výkon nabíjania batérie zo siete (keď plán nabíja)
+    car_priority: bool = False  # auto má na kábli prednosť (AI Energy vie znížiť nabíjací prúd batérie)
 
     @property
     def wpa(self) -> float:
@@ -109,6 +110,8 @@ def headroom_a(cfg: EvConfig, inp: EvInputs) -> tuple[int, str | None]:
         bat_w = max(0.0, inp.bat_charge_w)  # koľko batéria naozaj nabíja (napr. pri balancovaní takmer nič)
     else:
         bat_w = cfg.battery_charge_kw * 1000 if inp.plan_action == "N" else 0.0
+        if cfg.car_priority and cfg.cable_kw > 0:
+            bat_w = min(bat_w, max(0.0, cfg.cable_kw - cfg.max_a * cfg.wpa / 1000) * 1000)  # batéria uberie
     limits: list[tuple[float, str]] = []
     if cfg.grid_limit_kw > 0:
         if inp.grid_w is not None:
@@ -117,7 +120,7 @@ def headroom_a(cfg: EvConfig, inp: EvInputs) -> tuple[int, str | None]:
             other = cfg.house_kw * 1000 + bat_w
         limits.append((cfg.grid_limit_kw * 1000 - other, "istič"))
     if cfg.cable_kw > 0:
-        limits.append((cfg.cable_kw * 1000 - bat_w, "kábel (batéria má prednosť)" if bat_w else "kábel"))
+        limits.append((cfg.cable_kw * 1000 - bat_w, "kábel (batéria sa prispôsobuje)" if bat_w and cfg.car_priority else ("kábel (batéria má prednosť)" if bat_w else "kábel")))
     a, why = cfg.max_a, None
     for w, name in limits:
         x = math.floor(max(0.0, w) / cfg.wpa)
@@ -211,7 +214,8 @@ def decide(cfg: EvConfig, inp: EvInputs, st: EvState) -> EvDecision:
                     a = _smooth(st, cfg.min_a, inp.now)
                     return EvDecision(True, a, f"AI: {grid_src[1]} – rezerva klesla ({why}), držím minimum {_fmt(a, cfg)}", grid_src[0])
             st.grid_on, st.grid_low_since = False, None
-            return EvDecision(False, None, f"AI: {grid_src[1]}, ale nie je rezerva ({why}) – čaká")
+            # zdroj aj bez nabíjania: auto „chce“ nabíjať – pri prednosti auta batéria uberie z kábla
+            return EvDecision(False, None, f"AI: {grid_src[1]}, ale nie je rezerva ({why}) – čaká", grid_src[0])
         st.grid_low_since = None
         if not st.grid_on:
             if st.grid_ok_since is None:
@@ -285,12 +289,13 @@ def grid_charge_blocks(
     time_active: bool = False,
     soc_known: bool = False,
     need_s: float | None = None,
+    charging: bool | None = None,
 ) -> list[tuple[int, int]]:
     """Kedy auto nabíja (alebo bude nabíjať) zo siete – vtedy sa batéria nesmie vybíjať (išla by do auta).
 
     - nabíja práve teraz zo siete (NT, lacný spot, ručne) → od aktuálneho úseku na čas nabitia
       (zo SOC auta, inak hodinu dopredu – prepočet každú minútu),
-    - AI s nízkou tarifou bez SOC auta → všetky budúce NT (prebiehajúca len ak auto ešte nabíja);
+    - AI s nízkou tarifou bez SOC auta → len keď auto naozaj nabíja (hodinu dopredu, prepočet každú minútu);
       so SOC auta rieši AI režim plán nabíjania (ev_plan) – tu nič,
     - „Od času“ pred štartom → od nastaveného času na čas nabitia (bez SOC 4 h).
     Nabíjanie z prebytkov FVE batériu neobmedzuje.
@@ -300,17 +305,11 @@ def grid_charge_blocks(
     slot0 = int(now - now % SLOT_S)
     out: list[tuple[int, int]] = []
     dlzka = int(math.ceil(need_s / SLOT_S) * SLOT_S) if need_s is not None else None
-    if on and zdroj in ("nt", "spot", "rucne") and mode != MODE_AI:
+    nabija = on and charging is not False  # meraný odber 0 = auto je plné / nenabíja → batéria sa nešetrí
+    if nabija and zdroj in ("nt", "spot", "rucne") and mode != MODE_AI:
         out.append((slot0, slot0 + (dlzka if dlzka is not None else BLOCK_AHEAD_S)))
-    elif on and (zdroj == "spot" or (zdroj == "nt" and not soc_known)):
+    elif nabija and (zdroj == "spot" or (zdroj == "nt" and not soc_known)):
         out.append((slot0, slot0 + BLOCK_AHEAD_S))
-    if mode == MODE_AI and use_nt and not soc_known:
-        for a, b in nt_periods:
-            if b <= now:
-                continue
-            if a <= now and not (on and zdroj == "nt"):
-                continue  # prebiehajúca NT, auto už nenabíja (dobité / obmedzené)
-            out.append((int(a), int(b)))
     if mode == MODE_TIME and not time_active and time_ts is not None and time_ts > now:
         out.append((int(time_ts), int(time_ts) + (dlzka if dlzka is not None else TIME_BLOCK_S)))
     return [x for x in sorted(out) if x[1] > x[0]]

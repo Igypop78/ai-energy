@@ -6,8 +6,9 @@ Režim AI so známym SOC auta:
   vrátane ušlého predaja z batérie (počas nabíjania auta sa batéria nevybíja).
 
 Výber je hladový podľa ceny úseku: nákup podľa tarify + ušlý predaj batérie (úsek, kde plán predáva).
-Kde batéria nabíja zo siete, dostane auto len zvyšok spoločného kábla (batéria má prednosť) – takže plán
-dá autu radšej úseky, kde batéria nenabíja (rozloženie v čase).
+Auto má na spoločnom kábli prednosť (batéria dostane zvyšok), ak AI Energy vie znížiť nabíjací prúd batérie;
+inak má prednosť batéria a auto v úsekoch nabíjania batérie dostane len zvyšok. Plán aj tak dá autu radšej
+úseky, kde batéria nenabíja (rozloženie v čase).
 """
 
 from __future__ import annotations
@@ -70,6 +71,7 @@ def schedule(
     cable_kw: float = 0.0,
     min_kw: float = 0.0,
     prev: Mapping[int, float] | None = None,
+    car_priority: bool = False,
 ) -> EvPlan:
     """Vyberie úseky pre auto. `sloty` = plán batérie [[t, soc, akcia], …] (bez auta)."""
     out = EvPlan(treba_kwh=round(need, 2), termin=termin)
@@ -85,7 +87,7 @@ def schedule(
             continue
         a = akcia.get(t, "D")
         kw = car_kw
-        if a in ("N", "B") and cable_kw > 0:
+        if a in ("N", "B") and cable_kw > 0 and not car_priority:
             kw = min(car_kw, max(0.0, cable_kw - battery_charge_kw))  # batéria má na kábli prednosť
         if kw < max(min_kw, 0.5):
             kw = 0.0

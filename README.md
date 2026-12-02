@@ -66,8 +66,9 @@ balancovanie, min SOC, max SOC nabíjania zo siete, nabíjací výkon, korekcia 
 **Plán nabíjania auta podľa SOC** (voliteľné – v sprievodcovi *SOC auta* a *Kapacita batérie auta*): v režime AI
 s čipom *Nízka tarifa* sa auto nabíja len v NT tak, aby na konci hlavnej NT malo cieľový SOC; bez čipu AI Energy
 vyberie najvýhodnejšie úseky (aj VT) do času *Nabité do*. Plán batérie s autom počíta – kým auto nabíja zo siete,
-batéria sa nevybíja (išla by do auta) a nabíja len zvyškom spoločného kábla. Režimy *Hneď* a *Od času* majú prednosť.
-Bez SOC auta sa v režime AI s NT batéria šetrí celú NT.
+batéria sa nevybíja (išla by do auta). Na spoločnom kábli má prednosť auto – batéria zníži nabíjací prúd
+(len ak je v kroku *Ovládanie meniča* nastavený nabíjací prúd, inak má prednosť batéria). Režimy *Hneď* a *Od času*
+majú prednosť pred plánom. Bez SOC auta sa batéria šetrí len vtedy, keď auto naozaj nabíja.
 
 Režimy:
 

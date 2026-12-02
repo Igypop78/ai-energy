@@ -92,3 +92,32 @@ def test_blocks_with_known_soc():
     assert EV.grid_charge_blocks(ts(28, 20), "ai", True, False, None, True, nt, soc_known=True) == []
     # Hneď so SOC: na čas nabitia (1,5 h)
     assert EV.grid_charge_blocks(ts(28, 18, 5), "now", True, True, "rucne", False, nt, soc_known=True, need_s=5400) == [(ts(28, 18), ts(28, 19, 30))]
+
+
+def test_car_priority_full_power_in_battery_charge_slots():
+    sloty = [[ts(29, 1), 50, "N"], [ts(29, 1, 15), 60, "N"]]
+    nt = {t: True for t, _, _ in sloty}
+    buy = {t: 120 for t in nt}
+    # batéria má prednosť: v úseku nabíjania batérie dostane auto len 12 − 10 = 2 kW (pod minimom → nič)
+    e1 = EP.schedule(ts(29, 1), 5, 11, ts(29, 5, 45), sloty, buy, {}, nt, True, battery_charge_kw=10, cable_kw=12, min_kw=4.1)
+    assert not e1.sloty
+    # auto má prednosť: naplno
+    e2 = EP.schedule(ts(29, 1), 5, 11, ts(29, 5, 45), sloty, buy, {}, nt, True, battery_charge_kw=10, cable_kw=12, min_kw=4.1, car_priority=True)
+    assert e2.sloty and max(e2.sloty.values()) == 11
+
+
+def test_inverter_yields_to_car():
+    from aie import inverter as INV
+
+    # kábel 12 kW, auto chce 11 kW → batéria 1 kW (≈ 19 A pri 51 V)
+    assert INV.grid_current(charging=True, charge_kw=10, voltage=51, cable_kw=12, ev_want_kw=11) == 19
+    assert INV.grid_current(charging=True, charge_kw=10, voltage=51, cable_kw=12) == 196
+
+
+def test_car_headroom_with_priority():
+    cfg = EV.EvConfig(max_a=16, cable_kw=12, battery_charge_kw=10, car_priority=True)
+    a, _ = EV.headroom_a(cfg, EV.EvInputs(now=0, mode="ai", manual_a=16, plan_action="N"))
+    assert a == 16  # batéria sa prispôsobí (zníži na zvyšok kábla)
+    cfg.car_priority = False
+    a, why = EV.headroom_a(cfg, EV.EvInputs(now=0, mode="ai", manual_a=16, plan_action="N"))
+    assert a == 2 and "batéria má prednosť" in why

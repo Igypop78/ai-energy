@@ -176,11 +176,16 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             ev_bat_kw=self._ev_bat_kw(),
         )
 
+    def car_priority(self) -> bool:
+        """Auto má na spoločnom kábli prednosť, ak AI Energy vie znížiť nabíjací prúd batérie (inak by sa kábel preťažil)."""
+        c = self.cfg
+        return inverter_enabled(c) and bool(c.get(CONF_INV_CURRENT)) and bool(self.bat.get(BAT_CONTROL))
+
     def _ev_bat_kw(self) -> float | None:
-        """Koľko smie batéria nabíjať zo siete, keď nabíja auto (zvyšok spoločného kábla)."""
+        """Koľko smie batéria nabíjať zo siete, keď nabíja auto (zvyšok spoločného kábla) – len keď má auto prednosť."""
         rd = getattr(self.entry, "runtime_data", None)
         cable = float(self.cfg.get(CONF_CABLE_KW) or 0)
-        if rd is None or rd.ev is None or cable <= 0:
+        if rd is None or rd.ev is None or cable <= 0 or not self.car_priority():
             return None
         return max(0.0, cable - rd.ev.car_kw())
 
@@ -212,6 +217,7 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             time_ts=time_ts,
             time_active=ev.state.time_active,
             soc_known=need is not None,
+            charging=d.get("nabija"),
             need_s=need / car_kw * 3600 if need is not None and car_kw > 0 else None,
         )
 
@@ -237,6 +243,7 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return ev_schedule(
             now, need, ev.car_kw(), termin, p.sloty, buy, sell, nt, nt_only,
             battery_charge_kw=cfg.charge_kw, cable_kw=float(self.cfg.get(CONF_CABLE_KW) or 0), min_kw=ev.min_kw(), prev=prev,
+            car_priority=self.car_priority(),
         )
 
     async def _async_update_house(self) -> None:
@@ -393,6 +400,7 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     grid_limit_kw=grid_limit_kw(c),
                     grid_import_kw=-grid if grid is not None and c.get(CONF_GRID_POWER) else None,
                     ev_charging=bool(ev_data.get("nabija")),
+                    ev_want_kw=ev.ev.car_kw() if ev and ev.ev and ev_data.get("zdroj") in ("nt", "spot", "rucne", "plan") else 0.0,
                     current_a=have,
                     max_a=float(cst.attributes.get("max", 1e9)),
                 )
