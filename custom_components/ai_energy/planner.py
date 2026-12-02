@@ -121,6 +121,7 @@ class Plan:
     fve_kwh: float = 0.0
     koniec: int = 0
     dni: list[dict[str, Any]] = field(default_factory=list)  # odhad po dňoch – odber/predaj kWh a €
+    auto: dict[str, Any] = field(default_factory=dict)  # predpokladané nabíjanie auta: sloty [[t, kW]], SOC, cieľ
 
 
 # ---------------------------------------------------------------- vstupy

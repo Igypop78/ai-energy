@@ -15,7 +15,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '3.5.0';
+  const VERSION = '3.6.0';
   // cena: neutrálna škála (nekoliduje s farbami akcií) – lacné svetlé, bežné sivé, nad prahom predaja zelená (ako predaj)
 const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' };
   const ACT = {
@@ -24,6 +24,7 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
     O: { t: 'Batéria plná, prebytok do siete', c: '#ffd60a', e: '☀️' }, G: { t: 'Dom zo siete, batéria stojí', c: '#636366', e: '⏸️' }, D: { t: 'Dom z batérie', c: '#64d2ff', e: '🏠' },
     B: { t: 'Balancovanie batérie', c: '#bf5af2', e: '🔋' }
   };
+  const CAR = '#0a84ff'; // nabíjanie auta
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
   const ui = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${p}"/></svg>`;
 
@@ -136,6 +137,31 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
         + `<span>Predaj<b>${n(d.predaj_kwh, 1)} kWh</b>${eur(d.vynos)}</span>`
         + `<span class="r">${isToday ? 'Odhad od teraz' : 'Odhad dňa'}<b style="color:${col}">${eur(d.bilancia)}</b>výnos − náklad</span></div>`;
     }
+    // predpokladané nabíjanie auta (atribút auto senzora plánu) → súvislé bloky so SOC auta
+    _carBlocks(au, now) {
+      if (!au || !au.sloty || !au.sloty.length) return [];
+      const cap = +au.kapacita || 60, tgt = au.ciel != null ? +au.ciel : 100;
+      let soc = au.soc != null ? +au.soc : null;
+      const out = [];
+      au.sloty.forEach(([t, kw]) => {
+        const a = t * 1000, e = a + 900000, f = e <= now ? 0 : a >= now ? 1 : (e - now) / 900000, k = f * kw * 0.25;
+        const s0 = soc;
+        if (soc != null && e > now) soc = Math.min(tgt, soc + k * 0.9 / cap * 100);
+        const l = out[out.length - 1];
+        if (l && l.e === a) { l.e = e; l.kwh += kw * 0.25; l.kw = Math.max(l.kw, kw); l.s1 = soc; } else out.push({ t: a, e, kw, kwh: kw * 0.25, s0, s1: soc });
+      });
+      return out;
+    }
+    _carRow(b, T0, T1, now, isToday) {
+      const bt = Math.max(b.t, T0), be = Math.min(b.e, T1), cur = isToday && b.t <= now && now < b.e;
+      const n = (v, k) => Number(v).toLocaleString('sk-SK', { minimumFractionDigits: k, maximumFractionDigits: k });
+      const sub = `${cur ? `do ${this._hm(be)} · ešte ${this._dur(be - now)}` : this._dur(be - bt)} · ${n(b.kw, 1)} kW · ~${n(b.kwh, 0)} kWh`;
+      const soc = b.s0 != null && b.s1 != null;
+      const lo = soc ? Math.max(0, Math.min(100, b.s0)) : 0, hi = soc ? Math.max(0, Math.min(100, b.s1)) : 0;
+      return `<div class="it${cur ? ' cur' : ''}" style="--c:${CAR};min-height:46px"><div class="tm num">${this._hm(bt)}</div><div class="rail"><i></i></div>`
+        + `<div class="bd">🚗 Nabíjanie auta<small class="num">${sub}</small></div>`
+        + `<div class="rt num">${soc ? `${Math.round(b.s0)} → ${Math.round(b.s1)} %<span class="bat"><i style="left:0;width:${lo}%;background:currentColor;opacity:.35"></i><i style="left:${lo}%;width:${hi - lo}%;background:${CAR}"></i></span>` : ''}</div></div>`;
+    }
     _col(p, prah) { const t = this._cfg.thresholds || []; if (prah != null && p >= prah) return C.high; if (p < (t[1] != null ? t[1] : 88)) return C.cheap; return C.norm; }
 
     // sloty plánu → bloky; krátke prepnutia (≤ merge min) sa zlúčia do susedného bloku a zapamätajú ako „mix“
@@ -217,18 +243,22 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
       const socNow = parseFloat(se && se.state);
       const blocks = this._blocks(sl, isNaN(socNow) ? null : socNow).filter((b) => b.e > T0 && b.t < T1);
       const cb = isToday ? blocks.find((b) => b.t <= now && now < b.e) : null;
+      const cars = this._carBlocks(pa.auto, now).filter((b) => b.e > T0 && b.t < T1);
       // graf cien + pás plánu
       const X = (t) => (t - T0) / 864000, bw = 100 / 96, H = 100;
       const pmin = Math.min(0, ...day.map((x) => x[1])), pmax = Math.max(100, Math.ceil(Math.max(...day.map((x) => x[1]), prah || 0) / 100) * 100);
       const Y = (v) => H - (v - pmin) / (pmax - pmin) * H, y0 = Y(0);
-      let svg = `<svg viewBox="0 0 100 ${H + 12}" preserveAspectRatio="none" style="height:${H + 12}px">`, yl = '';
+      const HS = H + (cars.length ? 17 : 12);
+      let svg = `<svg viewBox="0 0 100 ${HS}" preserveAspectRatio="none" style="height:${HS}px">`, yl = '';
       for (let v = 100; v <= pmax; v += 100) { svg += `<line x1="0" x2="100" y1="${Y(v).toFixed(2)}" y2="${Y(v).toFixed(2)}" stroke="currentColor" stroke-opacity=".08" vector-effect="non-scaling-stroke"/>`; yl += `<span class="yl" style="top:${Y(v).toFixed(1)}px">${v}</span>`; }
       if (prah != null) svg += `<line x1="0" x2="100" y1="${Y(prah).toFixed(2)}" y2="${Y(prah).toFixed(2)}" stroke="${C.high}" stroke-opacity=".75" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`;
       const pvt = this._prahVt();
       if (pvt != null && pvt <= pmax) svg += `<line x1="0" x2="100" y1="${Y(pvt).toFixed(2)}" y2="${Y(pvt).toFixed(2)}" stroke="${C.high}" stroke-opacity=".4" stroke-dasharray="1 3" vector-effect="non-scaling-stroke"/>`;
       svg += day.map((x) => { const y = Y(x[1]), top = Math.min(y, y0), hh = Math.max(0.6, Math.abs(y0 - y)); return `<rect x="${(X(x[0]) + bw * .1).toFixed(2)}" y="${top.toFixed(2)}" width="${(bw * .8).toFixed(2)}" height="${hh.toFixed(2)}" fill="${this._col(x[1], prah)}" opacity="${isToday && x[0] + 900000 <= now ? .3 : .85}"/>`; }).join('');
       svg += blocks.map((b) => { const a = Math.max(b.t, T0), z = Math.min(b.e, T1); return `<rect x="${(X(a) + .15).toFixed(2)}" y="${H + 6}" width="${Math.max(.3, X(z) - X(a) - .3).toFixed(2)}" height="6" fill="${ACT[b.c].c}" opacity="${isToday && b.e <= now ? .35 : 1}"/>`; }).join('');
-      if (isToday) svg += `<line x1="${X(now).toFixed(2)}" x2="${X(now).toFixed(2)}" y1="0" y2="${H + 12}" stroke="currentColor" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
+      // predpokladané nabíjanie auta – modrý pás pod akciami batérie
+      svg += cars.map((b) => { const a = Math.max(b.t, T0), z = Math.min(b.e, T1); return `<rect x="${(X(a) + .15).toFixed(2)}" y="${H + 13}" width="${Math.max(.3, X(z) - X(a) - .3).toFixed(2)}" height="3.5" fill="${CAR}" opacity="${isToday && b.e <= now ? .35 : 1}"/>`; }).join('');
+      if (isToday) svg += `<line x1="${X(now).toFixed(2)}" x2="${X(now).toFixed(2)}" y1="0" y2="${HS}" stroke="currentColor" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
       svg += '</svg>';
       const xa = `<div class="xa">${[0, 6, 12, 18, 24].map((hh) => `<span style="left:${hh / 24 * 100}%">${String(hh).padStart(2, '0')}</span>`).join('')}</div>`;
       const cp = isToday ? day.find((x) => x[0] <= now && now < x[0] + 900000) : null;
@@ -266,10 +296,13 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
         let tl = '';
         if (!open) {
           const f = cb || next[0] || last, rest = next.filter((b) => b !== f).length;
-          h += `<div class="sub tg" data-open>${isToday ? 'Plán batérie' : 'Plán na zajtra'}<span class="chev">${ui('m6 9 6 6 6-6')}</span></div><div class="col" data-open>${row(f)}<div class="more num">${rest ? `+ ${rest} ${rest === 1 ? 'ďalší blok' : rest < 5 ? 'ďalšie bloky' : 'ďalších blokov'} · ` : ''}${endT} SOC ${Math.round(endSoc)} %</div></div>`;
+          const nc = cars.find((b) => !(isToday && b.e <= now)), ct = nc ? ` · 🚗 auto ${this._hm(Math.max(nc.t, T0))}` : '';
+          h += `<div class="sub tg" data-open>${isToday ? 'Plán batérie' : 'Plán na zajtra'}<span class="chev">${ui('m6 9 6 6 6-6')}</span></div><div class="col" data-open>${row(f)}<div class="more num">${rest ? `+ ${rest} ${rest === 1 ? 'ďalší blok' : rest < 5 ? 'ďalšie bloky' : 'ďalších blokov'} · ` : ''}${endT} SOC ${Math.round(endSoc)} %${ct}</div></div>`;
         } else {
         if (past.length) tl += this._past ? past.map(row).join('') + `<div class="done" data-past>▴ skryť</div>` : `<div class="done" data-past>✓ ${past.length} ${past.length === 1 ? 'blok' : past.length < 5 ? 'bloky' : 'blokov'} za nami</div>`;
-        tl += next.map(row).join('');
+        // batéria + predpokladané nabíjanie auta, zoradené podľa času
+        const items = next.map((b) => [Math.max(b.t, T0), 0, row(b)]).concat(cars.filter((b) => !(isToday && b.e <= now)).map((b) => [Math.max(b.t, T0), 1, this._carRow(b, T0, T1, now, isToday)]));
+        tl += items.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]).join('');
         tl += `<div class="it end" style="--c:transparent"><div class="tm num">${endT}</div><div class="rail"><i style="background:var(--secondary-text-color)"></i></div><div class="bd">${last.e >= T1 ? 'koniec dňa' : 'koniec plánu'} · SOC ${Math.round(endSoc)} %</div><div></div></div>`;
         h += `<div class="sub tg" data-open>${isToday ? 'Plán batérie' : 'Plán na zajtra'}<span class="chev o">${ui('m6 9 6 6 6-6')}</span></div><div>${tl}</div>`;
         }

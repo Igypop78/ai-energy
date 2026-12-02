@@ -46,6 +46,9 @@ from .const import (
     EV_TIME,
     EV_USE_NT,
     EV_READY,
+    EV_TARGET,
+    CONF_EV_CAPACITY,
+    DEFAULT_EV_CAPACITY,
     default_threshold,
     BAT_CONTROL,
     BAT_DUR,
@@ -221,6 +224,30 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             need_s=need / car_kw * 3600 if need is not None and car_kw > 0 else None,
         )
 
+    def _car_slots(self, blocks, evp: EvPlan | None) -> dict[int, float]:
+        """Predpokladané nabíjanie auta po úsekoch (kW): povinné bloky (Hneď, Od času, nabíja teraz) + plán AI."""
+        rd = getattr(self.entry, "runtime_data", None)
+        ev = rd.ev if rd else None
+        if ev is None:
+            return {}
+        kw = round(ev.car_kw(), 2)
+        out = {t: kw for a, b in blocks for t in range(int(a), int(b), 900)}
+        if evp:
+            out.update(evp.sloty)
+        return out
+
+    def _car_info(self, car: dict[int, float]) -> dict[str, Any]:
+        rd = getattr(self.entry, "runtime_data", None)
+        ev = rd.ev if rd else None
+        if ev is None or not car:
+            return {}
+        return {
+            "sloty": [[t, kw] for t, kw in sorted(car.items())],
+            "soc": ev.car_soc(),
+            "ciel": float(ev.settings.get(EV_TARGET, 100)),
+            "kapacita": float(ev.cfg.get(CONF_EV_CAPACITY) or DEFAULT_EV_CAPACITY),
+        }
+
     def _ev_schedule(self, p, slots: list[dict[str, float]], now: float, tz, cfg: PlanConfig) -> EvPlan | None:
         """AI režim so SOC auta: vyber úseky nabíjania auta (do konca hlavnej NT, alebo do „Nabité do“)."""
         rd = getattr(self.entry, "runtime_data", None)
@@ -335,11 +362,13 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.warning("AI Energy: plán nabíjania auta zlyhal: %s", err)
             evp = None
         self.ev_plan = evp
+        car = self._car_slots(cfg.ev_blocks, evp)  # režimy Hneď / Od času / nabíjanie teraz + plán AI
         if evp and evp.sloty:
             cfg = replace(cfg, ev_blocks=tuple(sorted([*cfg.ev_blocks, *ev_blocks_of(evp.sloty)])))
             p = await self._run_plan(opt, slots, now, soc, tz, cfg)
 
-        p.dni = day_totals(p.sloty, slots, soc, cfg, tz, now, ev_slots=evp.sloty if evp else None)
+        p.auto = self._car_info(car)
+        p.dni = day_totals(p.sloty, slots, soc, cfg, tz, now, ev_slots=car or None)
         pv_kw = _kw(self.hass, c.get(CONF_PV_POWER))
         if pv_kw is None:  # bez merania výkonu FVE použi predpoveď aktuálneho slotu
             cur = next((x for x in slots if x["t"] == int(now - now % 900)), None)

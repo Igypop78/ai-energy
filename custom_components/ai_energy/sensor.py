@@ -124,7 +124,7 @@ class PlanSensor(_Base):
 
     coordinator: PlanCoordinator
     _attr_icon = "mdi:robot-outline"
-    _unrecorded_attributes = frozenset({"sloty", "okna"})
+    _unrecorded_attributes = frozenset({"sloty", "okna", "auto"})
 
     def __init__(self, coordinator: PlanCoordinator, entry: AiEnergyConfigEntry) -> None:
         super().__init__(coordinator, entry, "plan")
@@ -155,6 +155,8 @@ class PlanSensor(_Base):
             "fve_kwh": round(p.fve_kwh, 1),
             # odhad po dňoch (dnes od teraz): odber_kwh, naklad €, predaj_kwh, vynos €, bilancia €
             "dni": p.dni,
+            # predpokladané nabíjanie auta (karta ho ukáže v pláne): sloty [[t, kW]], soc, ciel, kapacita
+            "auto": p.auto or None,
             "prah": round(cfg.threshold, 1),
             "prah_vt": round(cfg.threshold_vt, 1) if cfg.vt_charge else None,
             "min_soc": cfg.min_soc,

@@ -2,6 +2,14 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.17.0] – 2026-12-02
+
+### Pridané
+- **Predpokladané nabíjanie auta v pláne:** atribút `auto` senzora `sensor.ai_energy_plan` (úseky s výkonom, SOC auta,
+  cieľ, kapacita) – plán AI podľa SOC aj režimy *Hneď* / *Od času* a práve prebiehajúce nabíjanie zo siete.
+- Karta cien: modrý pás nabíjania auta pod pásom akcií a riadky **🚗 Nabíjanie auta** v časovej osi
+  (čas, výkon, kWh a SOC auta odkiaľ kam). Odhad dňa ráta aj tieto úseky.
+
 ## [0.16.0] – 2026-12-02
 
 ### Pridané
