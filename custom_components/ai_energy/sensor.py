@@ -308,4 +308,6 @@ class EvReasonSensor(_Base):
             "nabija": d.get("nabija"),
             "chyba": d.get("chyba"),
             "fazy": self.coordinator.ev_config().phases,
+            "soc_auta": d.get("soc_auta"),
+            "plan": d.get("plan"),
         }
