@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1180" width="1200" height="1180" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8e8e93"/>
+    </marker>
+    <style>
+      .t { font-size: 15px; font-weight: 600; fill: #1c1c1e; }
+      .s { font-size: 12.5px; fill: #48484a; }
+      .h { font-size: 13px; font-weight: 700; fill: #8e8e93; letter-spacing: .08em; }
+      .box { fill: #ffffff; stroke: #e5e5ea; stroke-width: 1.2; }
+      .ln { stroke: #8e8e93; stroke-width: 1.6; fill: none; marker-end: url(#ar); }
+      .w { fill: #ffffff; font-size: 12.5px; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="1180" rx="24" fill="#f2f2f7"/>
+  <text x="40" y="56" font-size="28" font-weight="700" fill="#1c1c1e">AI Energy – ako rozhoduje</text>
+  <text x="40" y="82" class="s" font-size="14">Každých 15 minút prepočíta plán batérie (a auta) na dnes a zajtra a podľa neho riadi menič a nabíjačku.</text>
+
+  <!-- 1. vstupy -->
+  <text x="40" y="124" class="h">1 · VSTUPY</text>
+  <g>
+    <rect x="40" y="136" width="212" height="86" rx="14" class="box"/>
+    <text x="56" y="162" class="t">Spotové ceny</text>
+    <text x="56" y="182" class="s">OKTE, dnes + zajtra</text>
+    <text x="56" y="200" class="s">po 15 min</text>
+
+    <rect x="268" y="136" width="212" height="86" rx="14" class="box"/>
+    <text x="284" y="162" class="t">Tarifa a predaj</text>
+    <text x="284" y="182" class="s">NT / VT, poplatok výkupcu</text>
+    <text x="284" y="200" class="s">požadovaná marža</text>
+
+    <rect x="496" y="136" width="212" height="86" rx="14" class="box"/>
+    <text x="512" y="162" class="t">Batéria</text>
+    <text x="512" y="182" class="s">SOC, kapacita, výkon</text>
+    <text x="512" y="200" class="s">min / max SOC</text>
+
+    <rect x="724" y="136" width="212" height="86" rx="14" class="box"/>
+    <text x="740" y="162" class="t">Dom a slnko</text>
+    <text x="740" y="182" class="s">spotreba domu</text>
+    <text x="740" y="200" class="s">predpoveď FVE</text>
+
+    <rect x="952" y="136" width="208" height="86" rx="14" class="box"/>
+    <text x="968" y="162" class="t">Auto</text>
+    <text x="968" y="182" class="s">režim, SOC, cieľ SOC</text>
+    <text x="968" y="200" class="s">istič, spoločný kábel</text>
+  </g>
+  <path d="M600 226 V 262" class="ln"/>
+
+  <!-- 2. plánovač -->
+  <text x="40" y="284" class="h">2 · PLÁNOVAČ</text>
+  <rect x="40" y="296" width="1120" height="168" rx="16" class="box"/>
+  <rect x="60" y="314" width="520" height="132" rx="12" fill="#f2f2f7"/>
+  <text x="80" y="342" class="t">Klasický (predvolený)</text>
+  <text x="80" y="366" class="s">• deň sa delí na okná medzi nízkymi tarifami</text>
+  <text x="80" y="386" class="s">• predá sa v najdrahších úsekoch nad min. predajnou cenou</text>
+  <text x="80" y="406" class="s">• v NT nabije len toľko, koľko treba na predaj a dom</text>
+  <text x="80" y="426" class="s">• voliteľne aj vo VT, keď NT nestihne a predaj to zaplatí</text>
+
+  <rect x="620" y="314" width="520" height="132" rx="12" fill="#e8f8ee"/>
+  <text x="640" y="342" class="t">Optimalizátor (prepínač)</text>
+  <text x="640" y="366" class="s">• skúša všetky kombinácie pre každých 15 min</text>
+  <text x="640" y="386" class="s">• vyberie plán s najvyšším ziskom:</text>
+  <text x="652" y="408" class="s" font-weight="600" fill="#1c1c1e">predaj − nákup (NT/VT) − opotrebenie − marža</text>
+  <text x="640" y="430" class="s">• sám rozhodne, kedy nabiť, predať alebo šetriť</text>
+  <path d="M600 468 V 504" class="ln"/>
+
+  <!-- 3. plán -->
+  <text x="40" y="526" class="h">3 · PLÁN PO 15 MINÚTACH</text>
+  <rect x="40" y="538" width="1120" height="132" rx="16" class="box"/>
+  <g>
+    <rect x="60" y="558" width="168" height="40" rx="10" fill="#30d158"/><text x="144" y="583" class="w" text-anchor="middle">Predaj z batérie</text>
+    <rect x="240" y="558" width="168" height="40" rx="10" fill="#b4e34f"/><text x="324" y="583" class="w" text-anchor="middle" fill="#1c1c1e">Predaj len z FVE</text>
+    <rect x="420" y="558" width="168" height="40" rx="10" fill="#ff453a"/><text x="504" y="583" class="w" text-anchor="middle">Nabíjanie zo siete</text>
+    <rect x="600" y="558" width="168" height="40" rx="10" fill="#8e8e93"/><text x="684" y="583" class="w" text-anchor="middle">Dom zo siete</text>
+    <rect x="780" y="558" width="168" height="40" rx="10" fill="#64d2ff"/><text x="864" y="583" class="w" text-anchor="middle" fill="#1c1c1e">Bežná prevádzka</text>
+    <rect x="960" y="558" width="180" height="40" rx="10" fill="#bf5af2"/><text x="1050" y="583" class="w" text-anchor="middle">Balancovanie</text>
+  </g>
+  <text x="60" y="626" class="s">Každý úsek dostane jeden režim. Z plánu vzniká aj odhad dňa: odber zo siete, predaj, náklad a výnos.</text>
+  <text x="60" y="648" class="s">Min. predajná cena = poplatok + nákup ÷ 0,9 (straty) + opotrebenie + marža – zvlášť pre energiu z NT a z VT.</text>
+
+  <path d="M300 674 V 712" class="ln"/>
+  <path d="M600 674 V 712" class="ln"/>
+  <path d="M900 674 V 712" class="ln"/>
+
+  <!-- 4. výstupy -->
+  <text x="40" y="704" class="h">4 · VÝSTUP</text>
+  <rect x="160" y="716" width="280" height="78" rx="14" class="box"/>
+  <text x="180" y="744" class="t">Menič</text>
+  <text x="180" y="766" class="s">režim + nabíjací prúd zo siete</text>
+  <text x="180" y="782" class="s">(ručný režim na čas má prednosť)</text>
+  <rect x="460" y="716" width="280" height="78" rx="14" class="box"/>
+  <text x="480" y="744" class="t">Nabíjačka auta</text>
+  <text x="480" y="766" class="s">zapnúť / vypnúť, prúd</text>
+  <text x="480" y="782" class="s">podľa ističa a kábla</text>
+  <rect x="760" y="716" width="280" height="78" rx="14" class="box"/>
+  <text x="780" y="744" class="t">Karty a dôvod</text>
+  <text x="780" y="766" class="s">časová os, odhad dňa,</text>
+  <text x="780" y="782" class="s">„prečo“ pre každé rozhodnutie</text>
+
+  <!-- auto a batéria -->
+  <text x="40" y="836" class="h">AUTO A BATÉRIA SPOLU</text>
+  <rect x="40" y="848" width="548" height="300" rx="16" class="box"/>
+  <text x="60" y="876" class="t">Kedy nabíja auto</text>
+  <rect x="60" y="890" width="508" height="58" rx="10" fill="#f2f2f7"/>
+  <text x="76" y="914" class="s" font-weight="600" fill="#1c1c1e">AI + Nízka tarifa</text>
+  <text x="76" y="934" class="s">len v NT, rozložené tak, aby bolo na konci NT na cieľovom SOC</text>
+  <rect x="60" y="956" width="508" height="58" rx="10" fill="#f2f2f7"/>
+  <text x="76" y="980" class="s" font-weight="600" fill="#1c1c1e">AI bez Nízkej tarify</text>
+  <text x="76" y="1000" class="s">najvýhodnejšie úseky (aj VT) do času „Nabité do“</text>
+  <rect x="60" y="1022" width="508" height="58" rx="10" fill="#f2f2f7"/>
+  <text x="76" y="1046" class="s" font-weight="600" fill="#1c1c1e">Hneď / Od času</text>
+  <text x="76" y="1066" class="s">nabíja, ako povieš – plán batérie sa prispôsobí</text>
+  <text x="60" y="1108" class="s">Plán podľa cieľa potrebuje SOC auta. Bez neho AI nabíja</text>
+  <text x="60" y="1126" class="s">v NT a batéria sa šetrí len vtedy, keď auto naozaj nabíja.</text>
+
+  <rect x="612" y="848" width="548" height="300" rx="16" class="box"/>
+  <text x="632" y="876" class="t">Pravidlá</text>
+  <circle cx="646" cy="910" r="12" fill="#ff453a"/><text x="646" y="915" class="w" text-anchor="middle">1</text>
+  <text x="668" y="906" class="s" font-weight="600" fill="#1c1c1e">Kým auto nabíja zo siete, batéria sa nevybíja</text>
+  <text x="668" y="924" class="s">nepredáva a nebeží do domu – inak by išla do auta</text>
+  <circle cx="646" cy="966" r="12" fill="#0a84ff"/><text x="646" y="971" class="w" text-anchor="middle">2</text>
+  <text x="668" y="962" class="s" font-weight="600" fill="#1c1c1e">Na spoločnom kábli má prednosť auto</text>
+  <text x="668" y="980" class="s">batéria zníži nabíjací prúd na zvyšok kábla</text>
+  <circle cx="646" cy="1022" r="12" fill="#30d158"/><text x="646" y="1027" class="w" text-anchor="middle">3</text>
+  <text x="668" y="1018" class="s" font-weight="600" fill="#1c1c1e">Zvyšok NT patrí batérii</text>
+  <text x="668" y="1036" class="s">môže predávať a dobíjať, keď auto nenabíja</text>
+
+  <!-- príklad noci -->
+  <text x="632" y="1076" class="s" font-weight="600" fill="#1c1c1e">Príklad noci (NT 23:45 – 5:45)</text>
+  <g font-size="11">
+    <text x="632" y="1099" class="s" font-size="11">batéria</text>
+    <rect x="690" y="1086" width="70" height="18" rx="4" fill="#30d158"/>
+    <rect x="762" y="1086" width="80" height="18" rx="4" fill="#ff453a"/>
+    <rect x="844" y="1086" width="150" height="18" rx="4" fill="#8e8e93"/>
+    <rect x="996" y="1086" width="60" height="18" rx="4" fill="#ff453a"/>
+    <rect x="1058" y="1086" width="82" height="18" rx="4" fill="#30d158"/>
+    <text x="632" y="1123" class="s" font-size="11">auto</text>
+    <rect x="844" y="1110" width="150" height="18" rx="4" fill="#0a84ff"/>
+    <text x="632" y="1142" class="s" font-size="11">predaj · nabíjanie batérie · dom zo siete (batéria stojí) · nabíjanie auta</text>
+  </g>
+</svg>

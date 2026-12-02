@@ -33,6 +33,10 @@ balancovanie, min SOC, max SOC nabíjania zo siete, nabíjací výkon, korekcia 
 
 ### Ako plánuje
 
+![AI Energy – ako rozhoduje](docs/ai-energy-logika.svg)
+
+*English: [docs/ai-energy-logic-en.svg](docs/ai-energy-logic-en.svg)*
+
 - Deň sa delí na **okná** podľa nízkej tarify. V každom okne sa batéria predá v **najdrahších 15-min slotoch**
   – toľkých, koľko energie bude k dispozícii (predajná hranica).
 - V NT sa nabije len **toľko, koľko treba** na predaje v ďalšom okne a – ak je to lacnejšie ako vysoká tarifa –

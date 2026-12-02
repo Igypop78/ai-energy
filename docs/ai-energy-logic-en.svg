@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1180" width="1200" height="1180" font-family="-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8e8e93"/>
+    </marker>
+    <style>
+      .t { font-size: 15px; font-weight: 600; fill: #1c1c1e; }
+      .s { font-size: 12.5px; fill: #48484a; }
+      .h { font-size: 13px; font-weight: 700; fill: #8e8e93; letter-spacing: .08em; }
+      .box { fill: #ffffff; stroke: #e5e5ea; stroke-width: 1.2; }
+      .ln { stroke: #8e8e93; stroke-width: 1.6; fill: none; marker-end: url(#ar); }
+      .w { fill: #ffffff; font-size: 12.5px; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="1180" rx="24" fill="#f2f2f7"/>
+  <text x="40" y="56" font-size="28" font-weight="700" fill="#1c1c1e">AI Energy – how it decides</text>
+  <text x="40" y="82" class="s" font-size="14">Every 15 minutes it recalculates the battery (and car) plan for today and tomorrow and drives the inverter and charger by it.</text>
+
+  <!-- 1. vstupy -->
+  <text x="40" y="124" class="h">1 · INPUTS</text>
+  <g>
+    <rect x="40" y="136" width="212" height="86" rx="14" class="box"/>
+    <text x="56" y="162" class="t">Spot prices</text>
+    <text x="56" y="182" class="s">OKTE, today + tomorrow</text>
+    <text x="56" y="200" class="s">in 15-min slots</text>
+
+    <rect x="268" y="136" width="212" height="86" rx="14" class="box"/>
+    <text x="284" y="162" class="t">Tariff and selling</text>
+    <text x="284" y="182" class="s">low / high tariff, buyer fee</text>
+    <text x="284" y="200" class="s">required margin</text>
+
+    <rect x="496" y="136" width="212" height="86" rx="14" class="box"/>
+    <text x="512" y="162" class="t">Battery</text>
+    <text x="512" y="182" class="s">SOC, capacity, power</text>
+    <text x="512" y="200" class="s">min / max SOC</text>
+
+    <rect x="724" y="136" width="212" height="86" rx="14" class="box"/>
+    <text x="740" y="162" class="t">House and sun</text>
+    <text x="740" y="182" class="s">house consumption</text>
+    <text x="740" y="200" class="s">solar forecast</text>
+
+    <rect x="952" y="136" width="208" height="86" rx="14" class="box"/>
+    <text x="968" y="162" class="t">Car</text>
+    <text x="968" y="182" class="s">mode, SOC, target SOC</text>
+    <text x="968" y="200" class="s">breaker, shared cable</text>
+  </g>
+  <path d="M600 226 V 262" class="ln"/>
+
+  <!-- 2. plánovač -->
+  <text x="40" y="284" class="h">2 · PLANNER</text>
+  <rect x="40" y="296" width="1120" height="168" rx="16" class="box"/>
+  <rect x="60" y="314" width="520" height="132" rx="12" fill="#f2f2f7"/>
+  <text x="80" y="342" class="t">Classic (default)</text>
+  <text x="80" y="366" class="s">• the day is split into windows between low tariffs</text>
+  <text x="80" y="386" class="s">• sells in the priciest slots above the minimum selling price</text>
+  <text x="80" y="406" class="s">• in the low tariff charges only what sales and the house need</text>
+  <text x="80" y="426" class="s">• optionally in the high tariff when the low one isn't enough</text>
+
+  <rect x="620" y="314" width="520" height="132" rx="12" fill="#e8f8ee"/>
+  <text x="640" y="342" class="t">Optimizer (switch)</text>
+  <text x="640" y="366" class="s">• tries every combination for each 15 minutes</text>
+  <text x="640" y="386" class="s">• picks the plan with the highest profit:</text>
+  <text x="652" y="408" class="s" font-weight="600" fill="#1c1c1e">sales − purchases (low/high) − wear − margin</text>
+  <text x="640" y="430" class="s">• decides by itself when to charge, sell or hold</text>
+  <path d="M600 468 V 504" class="ln"/>
+
+  <!-- 3. plán -->
+  <text x="40" y="526" class="h">3 · PLAN IN 15-MINUTE SLOTS</text>
+  <rect x="40" y="538" width="1120" height="132" rx="16" class="box"/>
+  <g>
+    <rect x="60" y="558" width="168" height="40" rx="10" fill="#30d158"/><text x="144" y="583" class="w" text-anchor="middle">Sell from battery</text>
+    <rect x="240" y="558" width="168" height="40" rx="10" fill="#b4e34f"/><text x="324" y="583" class="w" text-anchor="middle" fill="#1c1c1e">Sell solar only</text>
+    <rect x="420" y="558" width="168" height="40" rx="10" fill="#ff453a"/><text x="504" y="583" class="w" text-anchor="middle">Charge from grid</text>
+    <rect x="600" y="558" width="168" height="40" rx="10" fill="#8e8e93"/><text x="684" y="583" class="w" text-anchor="middle">House from grid</text>
+    <rect x="780" y="558" width="168" height="40" rx="10" fill="#64d2ff"/><text x="864" y="583" class="w" text-anchor="middle" fill="#1c1c1e">Normal operation</text>
+    <rect x="960" y="558" width="180" height="40" rx="10" fill="#bf5af2"/><text x="1050" y="583" class="w" text-anchor="middle">Balancing</text>
+  </g>
+  <text x="60" y="626" class="s">Each slot gets one mode. The plan also gives a daily estimate: grid import, export, cost and revenue.</text>
+  <text x="60" y="648" class="s">Min. selling price = fee + purchase ÷ 0.9 (losses) + wear + margin – separately for low- and high-tariff energy.</text>
+
+  <path d="M300 674 V 712" class="ln"/>
+  <path d="M600 674 V 712" class="ln"/>
+  <path d="M900 674 V 712" class="ln"/>
+
+  <!-- 4. výstupy -->
+  <text x="40" y="704" class="h">4 · OUTPUT</text>
+  <rect x="160" y="716" width="280" height="78" rx="14" class="box"/>
+  <text x="180" y="744" class="t">Inverter</text>
+  <text x="180" y="766" class="s">mode + grid charging current</text>
+  <text x="180" y="782" class="s">(a timed manual mode wins)</text>
+  <rect x="460" y="716" width="280" height="78" rx="14" class="box"/>
+  <text x="480" y="744" class="t">EV charger</text>
+  <text x="480" y="766" class="s">on / off, current</text>
+  <text x="480" y="782" class="s">within breaker and cable</text>
+  <rect x="760" y="716" width="280" height="78" rx="14" class="box"/>
+  <text x="780" y="744" class="t">Cards and reason</text>
+  <text x="780" y="766" class="s">timeline, daily estimate,</text>
+  <text x="780" y="782" class="s">a “why” for every decision</text>
+
+  <!-- auto a batéria -->
+  <text x="40" y="836" class="h">CAR AND BATTERY TOGETHER</text>
+  <rect x="40" y="848" width="548" height="300" rx="16" class="box"/>
+  <text x="60" y="876" class="t">When the car charges</text>
+  <rect x="60" y="890" width="508" height="58" rx="10" fill="#f2f2f7"/>
+  <text x="76" y="914" class="s" font-weight="600" fill="#1c1c1e">AI + Low tariff</text>
+  <text x="76" y="934" class="s">only in the low tariff, spread so it hits the target SOC by its end</text>
+  <rect x="60" y="956" width="508" height="58" rx="10" fill="#f2f2f7"/>
+  <text x="76" y="980" class="s" font-weight="600" fill="#1c1c1e">AI without Low tariff</text>
+  <text x="76" y="1000" class="s">the cheapest slots (high tariff too) before “Ready by”</text>
+  <rect x="60" y="1022" width="508" height="58" rx="10" fill="#f2f2f7"/>
+  <text x="76" y="1046" class="s" font-weight="600" fill="#1c1c1e">Now / From time</text>
+  <text x="76" y="1066" class="s">charges as you say – the battery plan adapts</text>
+  <text x="60" y="1108" class="s">Target planning needs the car SOC. Without it AI charges</text>
+  <text x="60" y="1126" class="s">in the low tariff and holds the battery only while the car charges.</text>
+
+  <rect x="612" y="848" width="548" height="300" rx="16" class="box"/>
+  <text x="632" y="876" class="t">Rules</text>
+  <circle cx="646" cy="910" r="12" fill="#ff453a"/><text x="646" y="915" class="w" text-anchor="middle">1</text>
+  <text x="668" y="906" class="s" font-weight="600" fill="#1c1c1e">While the car charges from the grid, the battery holds</text>
+  <text x="668" y="924" class="s">no selling, no house supply – it would flow into the car</text>
+  <circle cx="646" cy="966" r="12" fill="#0a84ff"/><text x="646" y="971" class="w" text-anchor="middle">2</text>
+  <text x="668" y="962" class="s" font-weight="600" fill="#1c1c1e">The car has priority on the shared cable</text>
+  <text x="668" y="980" class="s">the battery lowers its charging current to what's left</text>
+  <circle cx="646" cy="1022" r="12" fill="#30d158"/><text x="646" y="1027" class="w" text-anchor="middle">3</text>
+  <text x="668" y="1018" class="s" font-weight="600" fill="#1c1c1e">The rest of the low tariff belongs to the battery</text>
+  <text x="668" y="1036" class="s">it can sell and recharge while the car isn't charging</text>
+
+  <!-- príklad noci -->
+  <text x="632" y="1076" class="s" font-weight="600" fill="#1c1c1e">Example night (low tariff 23:45 – 5:45)</text>
+  <g font-size="11">
+    <text x="632" y="1099" class="s" font-size="11">battery</text>
+    <rect x="690" y="1086" width="70" height="18" rx="4" fill="#30d158"/>
+    <rect x="762" y="1086" width="80" height="18" rx="4" fill="#ff453a"/>
+    <rect x="844" y="1086" width="150" height="18" rx="4" fill="#8e8e93"/>
+    <rect x="996" y="1086" width="60" height="18" rx="4" fill="#ff453a"/>
+    <rect x="1058" y="1086" width="82" height="18" rx="4" fill="#30d158"/>
+    <text x="632" y="1123" class="s" font-size="11">car</text>
+    <rect x="844" y="1110" width="150" height="18" rx="4" fill="#0a84ff"/>
+    <text x="632" y="1142" class="s" font-size="11">sell · battery charging · house from grid (battery holds) · car charging</text>
+  </g>
+</svg>
