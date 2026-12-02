@@ -2,6 +2,13 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.18.0] – 2026-12-02
+
+### Zmenené
+- **Nabíjanie auta v jednom súvislom bloku:** plán AI podľa SOC vyberie jeden nerozdelený blok s najnižšou cenou
+  (tarifa + ušlý predaj batérie). Keď sa do jedného bloku nevojde (napr. NT nestačí), použije čo najmenej
+  čo najdlhších blokov. Batéria sa okolo neho prispôsobí (nabíja a predáva v ostatných úsekoch NT).
+
 ## [0.17.1] – 2026-12-02
 
 ### Opravené

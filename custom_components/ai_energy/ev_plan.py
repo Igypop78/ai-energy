@@ -5,7 +5,8 @@ Režim AI so známym SOC auta:
 - čip vypnutý → úseky (aj VT) do času „Nabité do“ sa vyberú tak, aby to vyšlo čo najlacnejšie
   vrátane ušlého predaja z batérie (počas nabíjania auta sa batéria nevybíja).
 
-Výber je hladový podľa ceny úseku: nákup podľa tarify + ušlý predaj batérie (úsek, kde plán predáva).
+Auto sa nabíja v jednom súvislom bloku s najnižšou cenou (nákup podľa tarify + ušlý predaj batérie
+v úsekoch, kde plán predáva); keď sa nevojde, v čo najmenšom počte čo najdlhších blokov.
 Auto má na spoločnom kábli prednosť (batéria dostane zvyšok), ak AI Energy vie znížiť nabíjací prúd batérie;
 inak má prednosť batéria a auto v úsekoch nabíjania batérie dostane len zvyšok. Plán aj tak dá autu radšej
 úseky, kde batéria nenabíja (rozloženie v čase).
@@ -101,15 +102,49 @@ def schedule(
         if prev and t == slot0 and t in prev:
             cena -= 0.5  # rozbehnuté nabíjanie nepreskakovať
         kand.append((cena, t, kw))
-    kand.sort()
+    h = SLOT / 3600
     spolu = 0.0
-    for _, t, kw in kand:
-        if spolu >= need - 1e-6:
-            break
-        k = min(kw, (need - spolu) / (SLOT / 3600))
-        k = max(k, min(kw, min_kw)) if min_kw else k
+
+    def pridaj(t: int, kw: float) -> None:
+        nonlocal spolu
+        k = min(kw, (need - spolu) / h)
+        if min_kw:
+            k = max(k, min(kw, min_kw))
         out.sloty[t] = round(k, 2)
-        spolu += k * SLOT / 3600
+        spolu += k * h
+
+    # súvislé úseky (bez prerušenia v čase)
+    kand.sort(key=lambda x: x[1])
+    runs: list[list[tuple[float, int, float]]] = []
+    for x in kand:
+        if runs and runs[-1][-1][1] + SLOT == x[1]:
+            runs[-1].append(x)
+        else:
+            runs.append([x])
+    # 1) jeden súvislý blok s najnižšou cenou (pri rovnakej najskôr)
+    best: tuple[float, int, list] | None = None
+    for run in runs:
+        for i in range(len(run)):
+            e = c = 0.0
+            for j in range(i, len(run)):
+                cena, _t, kw = run[j]
+                e += kw * h
+                c += cena * kw * h
+                if e >= need - 1e-6:
+                    if best is None or (c, run[i][1]) < (best[0], best[1]):
+                        best = (c, run[i][1], run[i : j + 1])
+                    break
+    if best is not None:
+        for _, t, kw in best[2]:
+            if spolu < need - 1e-6:
+                pridaj(t, kw)
+    else:
+        # 2) nevojde sa do jedného bloku → čo najmenej blokov: najlacnejšie (a najdlhšie) úseky celé za sebou
+        runs.sort(key=lambda r: (sum(x[0] for x in r) / len(r), -len(r), r[0][1]))
+        for run in runs:
+            for _, t, kw in run:
+                if spolu < need - 1e-6:
+                    pridaj(t, kw)
     out.plan_kwh = round(spolu, 2)
     out.chyba_kwh = round(max(0.0, need - spolu), 2)
     return out

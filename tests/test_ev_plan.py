@@ -121,3 +121,17 @@ def test_car_headroom_with_priority():
     cfg.car_priority = False
     a, why = EV.headroom_a(cfg, EV.EvInputs(now=0, mode="ai", manual_a=16, plan_action="N"))
     assert a == 2 and "batéria má prednosť" in why
+
+
+def test_car_charging_is_one_block():
+    cfg = P.PlanConfig(**BASE)
+    now = ts(28, 23, 50)
+    sl = P.build_slots(prices(noc), [], int(now - now % 900), cfg)
+    p = O.Optimizer().run(sl, now, 20, TZ, cfg)
+    nt, buy, sell = _maps(sl, cfg)
+    evp = EP.schedule(now, EP.need_kwh(60, 100, 60), 11, EP.main_nt_end(now, TZ, NT), p.sloty, buy, sell, nt, True,
+                      battery_charge_kw=10, cable_kw=12, min_kw=4.1, car_priority=True)
+    assert len(EP.blocks(evp.sloty)) == 1 and evp.chyba_kwh == 0
+    # celá NT nestačí ani na jeden blok → všetky úseky NT, stále jeden blok
+    big = EP.schedule(now, 200, 11, EP.main_nt_end(now, TZ, NT), p.sloty, buy, sell, nt, True, min_kw=4.1, car_priority=True)
+    assert len(EP.blocks(big.sloty)) == 1 and big.chyba_kwh > 0
