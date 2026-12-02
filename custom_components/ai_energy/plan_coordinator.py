@@ -41,6 +41,9 @@ from .const import (
     SET_MARGIN,
     SET_VT_CHARGE,
     SET_OPTIMIZER,
+    EV_MODE,
+    EV_TIME,
+    EV_USE_NT,
     default_threshold,
     BAT_CONTROL,
     BAT_DUR,
@@ -62,7 +65,8 @@ from .const import (
 from .coordinator import PriceCoordinator
 from .inverter import AUTO, InverterState, grid_current, should_write_current, target_mode
 from .optimizer import Optimizer, recommend_opt
-from .planner import PlanConfig, build_slots, day_totals, plan, recommend
+from .ev import grid_charge_blocks
+from .planner import MODE_GRID, MODE_NORMAL, MODE_SELL, PlanConfig, Recommendation, build_slots, day_totals, nt_windows, plan, recommend
 from .prices import parse_intervals, parse_pv
 
 _LOGGER = logging.getLogger(__name__)
@@ -164,6 +168,34 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             sell_band_price=float(c.get(CONF_SELL_BAND_PRICE) or 0),
             balancing=bool(s.get(SET_BALANCING, False)),
             vt_charge=bool(s.get(SET_VT_CHARGE, False)),
+            ev_blocks=tuple(self.ev_blocks()),
+        )
+
+    def ev_blocks(self) -> list[tuple[int, int]]:
+        """Kedy auto nabíja zo siete – vtedy sa batéria nevybíja (predaj / bežná prevádzka by išli do auta)."""
+        rd = getattr(self.entry, "runtime_data", None)
+        ev = rd.ev if rd else None
+        if ev is None or not ev.data:
+            return []
+        d, s = ev.data, ev.settings
+        now = dt_util.utcnow().timestamp()
+        tz = dt_util.get_default_time_zone()
+        intervals = _intervals(self.cfg.get(CONF_NT_INTERVALS, DEFAULT_NT_INTERVALS))
+        t = s.get(EV_TIME)
+        loc = dt_util.now()
+        time_ts = datetime.combine(loc.date(), t, tzinfo=loc.tzinfo).timestamp() if t else None
+        if time_ts is not None and time_ts <= now:
+            time_ts += 86400
+        return grid_charge_blocks(
+            now=now,
+            mode=s.get(EV_MODE, "off"),
+            connected=d.get("pripojene") is not False,
+            on=bool(d.get("on")) or (d.get("nabija") is True and d.get("zdroj") != "fve"),
+            zdroj=d.get("zdroj") or ("rucne" if d.get("nabija") else None),
+            use_nt=bool(s.get(EV_USE_NT)),
+            nt_periods=nt_windows(int(now), tz, intervals) if intervals else [],
+            time_ts=time_ts,
+            time_active=ev.state.time_active,
         )
 
     async def _async_update_house(self) -> None:
@@ -257,6 +289,9 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             rec = recommend_opt(p, slots, now, soc, cfg, tz, pv_kw=pv_kw, house_kw=house_kw)
         else:
             rec = recommend(p, slots, now, soc, cfg, tz, self._last_mode, pv_kw=pv_kw, house_kw=house_kw)
+        slot0 = int(now - now % 900)
+        if rec.rezim in (MODE_SELL, MODE_NORMAL) and any(a <= slot0 < b for a, b in cfg.ev_blocks):
+            rec = Recommendation(MODE_GRID, "Auto nabíja zo siete – batéria sa nevybíja (išla by do auta), dom zo siete", rec.okno)
         self._last_mode = rec.rezim
         out = {"plan": p, "rec": rec, "dovod": rec.dovod, "cfg": cfg, "soc": soc, "ciel": rec.rezim, "rucne": False, "rucne_do": None}
         if inverter_enabled(c):

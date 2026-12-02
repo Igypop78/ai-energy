@@ -66,6 +66,7 @@ class PlanConfig:
     wear: float = 45.0  # opotrebenie batérie €/MWh
     balancing: bool = False  # balancovanie: v NT nabiť na 100 % a držať nabíjanie do konca NT
     charge_eff: float = 0.9
+    ev_blocks: Sequence[tuple[int, int]] = ()  # auto nabíja zo siete – batéria sa vtedy nevybíja (nepredáva, dom zo siete)
 
     @property
     def house_shift(self) -> bool:
@@ -145,6 +146,11 @@ def sell_price(t: int, spot: float, cfg: PlanConfig, tz: tzinfo | None = None) -
 def _sell(x: Mapping[str, float], cfg: PlanConfig) -> float:
     """Čistá predajná cena slotu (zo slotu, alebo spot − poplatok pre staré vstupy)."""
     return x["s"] if "s" in x else x["p"] - cfg.sell_fee
+
+
+def _ev_blk(t: float, cfg: PlanConfig) -> bool:
+    """Nabíja v úseku t auto zo siete? (batéria by sa vybíjala do auta)"""
+    return any(a <= t < b for a, b in cfg.ev_blocks)
 
 
 def _cmp(x: Mapping[str, float], cfg: PlanConfig) -> float:
@@ -302,7 +308,7 @@ def plan(
     for w in windows:
         start = max(w.od, slot0)
         psl = [x for x in slots if start <= x["t"] < w.do]
-        nad = [x for x in psl if x["t"] >= w.nt_do and _cmp(x, cfg) >= cfg.threshold]
+        nad = [x for x in psl if x["t"] >= w.nt_do and _cmp(x, cfg) >= cfg.threshold and not _ev_blk(x["t"], cfg)]
         w.kandidati = sorted(nad, key=lambda x: -_sell(x, cfg))
     for i, w in enumerate(windows[:-1]):
         nx = windows[i + 1]
@@ -320,7 +326,7 @@ def plan(
         start = max(w.od, slot0)
         psl = [x for x in slots if start <= x["t"] < w.do]
         # počas vlastnej NT sa batéria nabíja – tieto úseky sa do predaja nerátajú (inak by „zjedli“ predaje večer)
-        nad = [x for x in psl if x["t"] >= w.nt_do and _cmp(x, cfg) >= cfg.threshold]
+        nad = [x for x in psl if x["t"] >= w.nt_do and _cmp(x, cfg) >= cfg.threshold and not _ev_blk(x["t"], cfg)]
         pb_spolu = sum(x["pb"] for x in psl)
         _ciel(w, slots, start, cfg)
         e_ciel = (w.ciel - cfg.min_soc) / 100 * kap
@@ -415,7 +421,8 @@ def _simulate(slots: list[dict[str, float]], windows: list[Window], soc: float, 
         vtw = next((w for w in windows if t in w.vt_sloty), None)
         vt_tgt = (vtw.vt_pred if t < vtw.nt_od else vtw.vt_ciel) if vtw else 0.0
 
-        if t in pool.predaj and energia_ok and noc_ok:
+        blk = _ev_blk(t, cfg)
+        if t in pool.predaj and energia_ok and noc_ok and not blk:
             akcia = "P"
             z_bat = min(max(0.0, avail), max(0.0, kwh_slot + hs - x["pv"]))
             export = min(kwh_slot, z_bat + x["pv"] - hs)
@@ -452,6 +459,8 @@ def _simulate(slots: list[dict[str, float]], windows: list[Window], soc: float, 
                 if _sell(x, cfg) > 0:
                     out.trzba += _sell(x, cfg) * pretok / 1000
                 akcia = "F" if nabite >= 0.1 else ("O" if pretok >= 0.1 else "D")
+            elif blk:
+                akcia = "G"  # auto nabíja zo siete – batéria stojí, inak by išla do auta
             else:
                 akcia = "D"  # dom môže ísť aj pod min SOC (tvrdú hranicu drží menič)
                 s = max(5.0, s + net / kap * 100)
@@ -615,7 +624,7 @@ def recommend(
         energia_ok = (now_ts - slot0) < 180 and avail >= 0.3 and avail + pb_teraz >= cfg.kwh_slot
     else:
         energia_ok = avail >= 0.3 and avail + pb_teraz >= max(1.0, zvysok) and (slot0 + SLOT - now_ts) >= 300
-    predaj = v_plane and energia_ok and noc_ok
+    predaj = v_plane and energia_ok and noc_ok and not _ev_blk(slot0, cfg)
 
     dom = house_kw if house_kw is not None else cfg.house_kw
     prebytok = pv_kw - dom

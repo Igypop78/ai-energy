@@ -2,6 +2,15 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.15.0] – 2026-12-02
+
+### Pridané
+- **Batéria sa nevybíja do auta:** keď auto nabíja zo siete (NT, lacný spot, ručne / od času), plán batérie v tom čase
+  nepredáva ani nebeží v bežnej prevádzke – dom ide zo siete, batéria sa smie len nabíjať. Platí pre klasický plán
+  aj optimalizátor a plán s tým ráta dopredu: pri režime AI s nízkou tarifou a pripojenom aute všetky budúce NT,
+  pri *Od času* 4 h od štartu, pri nabíjaní práve teraz hodinu dopredu (prepočet každú minútu). Keď auto dobije,
+  obmedzenie sa zruší. Nabíjanie z prebytkov FVE batériu neobmedzuje.
+
 ## [0.14.0] – 2026-12-02
 
 ### Pridané

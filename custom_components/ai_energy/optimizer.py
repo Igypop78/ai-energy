@@ -126,6 +126,8 @@ class Optimizer:
         c = self._ctx
         if c["nt"][i] and c["cfg"].balancing:
             return ("N", "B")
+        if c["blk"][i]:
+            return ("G", "E", "N")  # auto nabíja zo siete – batéria sa nevybíja (išla by do auta)
         return ("D", "G", "E", "P", "N")
 
     # ------------------------------------------------------------ výpočet
@@ -155,6 +157,7 @@ class Optimizer:
             "buy": [cfg.price_nt if n else cfg.price_vt for n in nt],
             "sell": [x["s"] for x in slots],
             "nt": nt,
+            "blk": [any(a <= x["t"] < b for a, b in cfg.ev_blocks) for x in slots],
             "vt_ok": True,
             "emin": cfg.min_soc / 100 * efull,
             "egrid": cfg.max_soc / 100 * efull,

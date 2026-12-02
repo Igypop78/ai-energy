@@ -127,3 +127,39 @@ def test_day_totals_match_plan():
     slc, pc = _run_classic(now, 15, price_fn=spicka, cfg=cfg)
     dc = P.day_totals(pc.sloty, slc, 15, cfg, TZ, now)
     assert dc[0]["predaj_kwh"] > 0 and dc[0]["naklad"] > 0
+
+
+def test_ev_charging_blocks_battery_discharge():
+    # v noci drahý spot (400): bez auta optimalizátor v NT predáva aj nabíja; s autom (AI + NT) sa v NT nevybíja
+    def noc(h):
+        return 400 if h < 6 else 150
+    nts = [(ts(28, 23, 45), ts(29, 5, 45))]
+    cfg0 = P.PlanConfig(**BASE)
+    _, p0 = run(ts(28, 23, 50), 80, noc, cfg0)
+    assert "P" in _akcie(p0, ts(28, 23, 45), ts(29, 5, 45))
+    cfg = P.PlanConfig(**BASE, ev_blocks=tuple(nts))
+    sl, p = run(ts(28, 23, 50), 80, noc, cfg)
+    nt = _akcie(p, ts(28, 23, 45), ts(29, 5, 45))
+    assert "P" not in nt and "D" not in nt
+    # klasický plán rovnako
+    _, pc = _run_classic(ts(28, 23, 50), 80, price_fn=noc, cfg=cfg)
+    assert not any(a in ("P", "D") for t, _, a in pc.sloty if ts(28, 23, 45) <= t < ts(29, 5, 45))
+
+
+def test_grid_charge_blocks():
+    from aie import ev as EV
+
+    nt = [(ts(28, 23, 45), ts(29, 5, 45)), (ts(29, 13, 45), ts(29, 15, 45))]
+    now = ts(28, 20)
+    # AI + NT, pripojené: všetky budúce NT
+    assert EV.grid_charge_blocks(now, "ai", True, False, None, True, nt) == nt
+    # odpojené alebo vypnuté: nič
+    assert EV.grid_charge_blocks(now, "ai", False, False, None, True, nt) == []
+    # v NT, auto už nenabíja (dobité): prebiehajúca NT sa neblokuje
+    assert EV.grid_charge_blocks(ts(29, 2), "ai", True, False, None, True, nt) == [nt[1]]
+    # nabíja teraz ručne: hodina dopredu
+    assert EV.grid_charge_blocks(ts(28, 18, 5), "now", True, True, "rucne", False, nt) == [(ts(28, 18), ts(28, 19))]
+    # z prebytkov FVE batériu neobmedzuje
+    assert EV.grid_charge_blocks(ts(28, 12), "ai", True, True, "fve", False, nt) == []
+    # Od času pred štartom
+    assert EV.grid_charge_blocks(now, "time", True, False, None, False, nt, time_ts=ts(28, 22)) == [(ts(28, 22), ts(29, 2))]

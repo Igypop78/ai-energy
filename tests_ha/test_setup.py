@@ -38,6 +38,9 @@ async def test_setup_with_ev(hass):
     await hass.services.async_call("select", "select_option", {"entity_id": "select.ai_energy_auto_rezim", "option": "now"}, blocking=True)
     await hass.async_block_till_done()
     assert "Nabíjať hneď" in hass.states.get("sensor.ai_energy_auto_dovod").state
+    # auto nabíja zo siete → plán batérie ho vidí (batéria sa vtedy nevybíja)
+    await entry.runtime_data.ev.async_refresh()
+    assert entry.runtime_data.plan.plan_config().ev_blocks
 
 
 async def test_inverter_control(hass):

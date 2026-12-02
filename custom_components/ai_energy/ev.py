@@ -255,3 +255,50 @@ def decide(cfg: EvConfig, inp: EvInputs, st: EvState) -> EvDecision:
         st.pv_bad_since = None
     need = cfg.min_a * cfg.wpa / 1000
     return EvDecision(False, None, f"AI: čaká na NT alebo prebytok FVE ≥ {need:.1f} kW (teraz {max(0.0, kw):.1f} kW)")
+
+
+# ------------------------------------------------------------------ batéria vs. auto
+
+SLOT_S = 900
+BLOCK_AHEAD_S = 3600  # pri nabíjaní „teraz“ sa batéria drží aj na ďalšiu hodinu (prepočet každú minútu)
+TIME_BLOCK_S = 4 * 3600  # režim „Od času“ pred štartom – odhad dĺžky nabíjania
+
+
+def grid_charge_blocks(
+    now: float,
+    mode: str,
+    connected: bool,
+    on: bool,
+    zdroj: str | None,
+    use_nt: bool,
+    nt_periods: list[tuple[int, int]],
+    time_ts: float | None = None,
+    time_active: bool = False,
+) -> list[tuple[int, int]]:
+    """Kedy auto nabíja (alebo bude nabíjať) zo siete – vtedy sa batéria nesmie vybíjať (išla by do auta).
+
+    - nabíja práve teraz zo siete (NT, lacný spot, ručne) → od aktuálneho úseku na hodinu dopredu,
+    - AI s nízkou tarifou a pripojené auto → všetky budúce NT (prebiehajúca len ak auto ešte nabíja),
+    - „Od času“ pred štartom → od nastaveného času 4 h.
+    Nabíjanie z prebytkov FVE batériu neobmedzuje.
+    """
+    if not connected or mode == MODE_OFF:
+        return []
+    slot0 = int(now - now % SLOT_S)
+    out: list[tuple[int, int]] = []
+    if on and zdroj in ("nt", "spot", "rucne"):
+        out.append((slot0, slot0 + BLOCK_AHEAD_S))
+    if mode == MODE_AI and use_nt:
+        for a, b in nt_periods:
+            if b <= now:
+                continue
+            if a <= now and not (on and zdroj == "nt"):
+                continue  # prebiehajúca NT, auto už nenabíja (dobité / obmedzené)
+            out.append((int(a), int(b)))
+    if mode == MODE_TIME and not time_active and time_ts is not None and time_ts > now:
+        out.append((int(time_ts), int(time_ts) + TIME_BLOCK_S))
+    return sorted(out)
+
+
+def is_blocked(t: float, blocks: list[tuple[int, int]] | tuple) -> bool:
+    return any(a <= t < b for a, b in blocks)
