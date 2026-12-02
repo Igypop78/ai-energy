@@ -502,6 +502,9 @@
       },
       "auto_dovod": {
         "name": "EV reason"
+      },
+      "min_predajna_cena": {
+        "name": "Minimum selling price"
       }
     },
     "binary_sensor": {
@@ -510,9 +513,6 @@
       }
     },
     "number": {
-      "prah_predaja": {
-        "name": "Minimum selling price"
-      },
       "min_soc": {
         "name": "Min SOC at end of day"
       },
@@ -530,6 +530,9 @@
       },
       "auto_spot_cena": {
         "name": "EV AI – cheap spot up to"
+      },
+      "marza": {
+        "name": "Required margin"
       }
     },
     "select": {
@@ -588,6 +591,9 @@
       },
       "balancovanie": {
         "name": "Battery balancing"
+      },
+      "nabijanie_vt": {
+        "name": "Charge in high tariff too"
       }
     }
   },

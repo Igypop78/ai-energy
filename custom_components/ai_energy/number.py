@@ -8,12 +8,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import AiEnergyConfigEntry
-from .const import CONF_EV_MAX_A, CONF_EV_MIN_A, DEFAULT_EV_MAX_A, DEFAULT_EV_MIN_A, DOMAIN, EV_MANUAL_A, EV_SPOT_LIMIT, SET_CHARGE_KW, SET_MAX_SOC, SET_MIN_SOC, SET_PV_CORRECTION, SET_THRESHOLD
+from .const import CONF_EV_MAX_A, CONF_EV_MIN_A, DEFAULT_EV_MAX_A, DEFAULT_EV_MIN_A, DOMAIN, EV_MANUAL_A, EV_SPOT_LIMIT, SET_CHARGE_KW, SET_MAX_SOC, SET_MIN_SOC, SET_MARGIN, SET_PV_CORRECTION, SET_THRESHOLD, CONF_PRICE_NT, DEFAULT_PRICE_NT, effective_sell_fee, margin_from_threshold
 from .entity import device_info
 
 
 SETTINGS = (
-    NumberEntityDescription(key=SET_THRESHOLD, translation_key=SET_THRESHOLD, icon="mdi:cash-lock", native_min_value=0, native_max_value=1000, native_step=5, native_unit_of_measurement="€/MWh", mode=NumberMode.BOX),
+    NumberEntityDescription(key=SET_MARGIN, translation_key=SET_MARGIN, icon="mdi:cash-plus", native_min_value=0, native_max_value=500, native_step=5, native_unit_of_measurement="€/MWh", mode=NumberMode.BOX),
     NumberEntityDescription(key=SET_MIN_SOC, translation_key=SET_MIN_SOC, icon="mdi:battery-10", native_min_value=5, native_max_value=80, native_step=1, native_unit_of_measurement=PERCENTAGE, mode=NumberMode.SLIDER),
     NumberEntityDescription(key=SET_MAX_SOC, translation_key=SET_MAX_SOC, icon="mdi:battery-90", native_min_value=30, native_max_value=100, native_step=1, native_unit_of_measurement=PERCENTAGE, mode=NumberMode.SLIDER),
     NumberEntityDescription(key=SET_CHARGE_KW, translation_key=SET_CHARGE_KW, icon="mdi:transmission-tower-import", native_min_value=0.5, native_max_value=30, native_step=0.5, native_unit_of_measurement=UnitOfPower.KILO_WATT, mode=NumberMode.BOX),
@@ -53,6 +53,21 @@ class SettingNumber(RestoreNumber):
         last = await self.async_get_last_number_data()
         if last is not None and last.native_value is not None:
             await self._apply(float(last.native_value), refresh=True)
+        elif self.entity_description.key == SET_MARGIN and (m := self._margin_from_old_threshold()) is not None:
+            await self._apply(m, refresh=True)
+
+    def _margin_from_old_threshold(self) -> float | None:
+        """Prechod z 0.11: ručne nastavená „Min. predajná cena“ sa prepočíta na maržu."""
+        try:
+            from homeassistant.helpers.restore_state import async_get as restore_data
+
+            old = restore_data(self.hass).last_states.get(f"number.{DOMAIN}_{SET_THRESHOLD}")
+            if old is None:
+                return None
+            cfg = {**self._entry.data, **self._entry.options}
+            return margin_from_threshold(float(old.state.state), float(cfg.get(CONF_PRICE_NT, DEFAULT_PRICE_NT)), effective_sell_fee(cfg))
+        except (ValueError, AttributeError, KeyError):
+            return None
 
     async def async_set_native_value(self, value: float) -> None:
         await self._apply(value, refresh=True)

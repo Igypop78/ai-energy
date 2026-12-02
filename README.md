@@ -26,9 +26,10 @@ podľa spotových cien elektriny (OKTE a ďalšie) a dvojtarifného nákupu – 
 | `sensor.ai_energy_plan` | Plán po 15 min (SOC a akcia), súčty: predaj, tržba, nákup v NT. |
 | `sensor.ai_energy_predajna_hranica` | Od akej ceny sa v aktuálnom okne predáva. |
 | `sensor.ai_energy_ciel_nt` | Na koľko % sa batéria nabije v najbližšej NT. |
+| `sensor.ai_energy_min_predajna_cena` | Min. predajná cena vypočítaná z marže – stav pre energiu z NT, atribút `vt` pre energiu z VT. |
 
-**Nastavenia priamo z dashboardu** (zariadenie AI Energy → Konfigurácia): min. predajná cena,
-min SOC, max SOC nabíjania zo siete, nabíjací výkon, korekcia predpovede FVE. Zmena sa hneď prejaví v pláne.
+**Nastavenia priamo z dashboardu** (zariadenie AI Energy → Konfigurácia): požadovaná marža, nabíjanie aj vo VT,
+balancovanie, min SOC, max SOC nabíjania zo siete, nabíjací výkon, korekcia predpovede FVE. Zmena sa hneď prejaví v pláne.
 
 ### Ako plánuje
 
@@ -40,7 +41,11 @@ min SOC, max SOC nabíjania zo siete, nabíjací výkon, korekcia predpovede FVE
 - V noci sa predá aj drahý slot, ak sa batéria potom **stihne dobiť** na ranný cieľ.
 - **Min SOC** je cieľ na konci okna: predaj skončí tak, aby po spotrebe domu do ďalšej NT ostala batéria na min SOC.
   Nie je to tvrdá hranica – pri väčšej spotrebe môže ísť dom aj pod ňu (tvrdú hranicu drží menič). Keď je batéria na minime a svieti slnko, predáva sa **len FVE**.
-- Predvolená **min. predajná cena** = poplatok za predaj + cena NT so stratami + opotrebenie (45 €/MWh) + zisk (40 €/MWh).
+- **Požadovaná marža** (predvolene 40 €/MWh = 0,04 €/kWh) – čistý zisk na 1 kWh. Z nej sa počíta **min. predajná cena**:
+  poplatok za predaj + nákup so stratami (÷ 0,9) + opotrebenie (45 €/MWh) + marža – zvlášť pre energiu nabitú v NT a vo VT.
+- **Nabíjanie aj vo VT** (vypnuté): keď NT nestihne nabiť batériu na drahý predaj (napr. krátka poobedňajšia NT pred
+  večernou špičkou), dobije sa zo siete aj vo VT – tesne pred NT, prípadne po nej pred predajom. Len na predaje s cenou
+  ≥ min. predajná cena z VT; inak sa vo VT nikdy nenabíja.
 
 **Nabíjanie auta** (voliteľné, 4. krok sprievodcu)
 
@@ -78,7 +83,7 @@ Karta sa nainštaluje **spolu s integráciou**. Na dashboarde: **Pridať kartu �
 Tiež sa inštalujú s integráciou a **netreba ich nastavovať**:
 
 - **Igy Battery Action Card** (*AI nastavenia*) – SOC, výkon batérie (zelená nabíja, červená vybíja), čo sa deje a prečo;
-  pod tlačidlom *Nastavenia* režim meniča (Auto / ručne na čas), min/max SOC, min. predajná cena, nabíjací výkon, korekcia FVE.
+  pod tlačidlom *Nastavenia* režim meniča (Auto / ručne na čas), min/max SOC, požadovaná marža, nabíjanie aj vo VT, balancovanie, nabíjací výkon, korekcia FVE.
 - **Igy EV Action Card** – režim nabíjania auta, čas štartu, prúd, z čoho smie AI nabíjať a prepínač *Riadiť nabíjačku*.
 
 ## Inštalácia

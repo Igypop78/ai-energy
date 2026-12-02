@@ -296,3 +296,51 @@ def test_balancing_charges_to_full_and_holds_until_nt_end():
     # bez balancovania by v NT pri plnej batérii išiel dom zo siete
     sl0, p0 = run(ts(29, 4), 100)
     assert P.recommend(p0, sl0, ts(29, 4), 100, CFG, TZ).rezim == P.MODE_GRID
+
+
+def _spicka(h):
+    # ako 3. 12. 2026: večer 15–19 h extrémne drahé, NT poobede je krátka (2 h) – nestihne nabiť celú batériu
+    if 15 <= h < 19:
+        return 850
+    if 6 <= h < 9 or 19 <= h < 22:
+        return 300
+    return 150 if h >= 9 else 100
+
+
+def test_vt_charging_before_afternoon_nt_when_profitable():
+    base = dict(capacity_kwh=34, min_soc=10, max_soc=100, charge_kw=10, export_kw=10, threshold=233, sell_fee=15, price_nt=120, price_vt=210)
+    cfg_off = P.PlanConfig(**base)
+    cfg_on = P.PlanConfig(**base, vt_charge=True)
+    assert cfg_on.threshold_vt == pytest.approx(333)
+    now = ts(28, 10)
+    sl0, p0 = run(now, 15, price_fn=_spicka, cfg=cfg_off)
+    sl1, p1 = run(now, 15, price_fn=_spicka, cfg=cfg_on)
+    pred_nt = [(t, a) for t, _, a in p1.sloty if ts(28, 11) <= t < ts(28, 13, 45)]
+    assert not any(a == "N" for t, a in [(t, a) for t, _, a in p0.sloty if ts(28, 11) <= t < ts(28, 13, 45)])
+    assert any(a == "N" for _, a in pred_nt)  # VT nabíjanie tesne pred NT
+    assert any(a == "N" for _, a in pred_nt[-3:])  # nadväzuje na NT
+    assert p1.nakup_vt_kwh > 3 and p0.nakup_vt_kwh == 0
+    spicka = lambda p: sum(1 for t, _, a in p.sloty if ts(28, 15, 45) <= t < ts(28, 19) and a == "P")  # noqa: E731
+    assert spicka(p1) > spicka(p0)
+    assert spicka(p1) >= 9  # batéria plná (100 %) na začiatku špičky
+    # zisk po odpočítaní nákupu je vyšší
+    assert p1.trzba - p1.nakup_eur > p0.trzba - p0.nakup_eur
+    t_vt = min(t for t, a in pred_nt if a == "N")
+    soc_vt = next(s for t, s, _ in p1.sloty if t == t_vt - 900) if t_vt > now else 15
+    rec = P.recommend(p1, sl1, t_vt + 60, soc_vt, cfg_on, TZ)
+    assert rec.rezim == P.MODE_CHARGE and rec.dovod.startswith("VT nabíjanie")
+
+
+def test_vt_charging_skipped_when_spread_too_small():
+    # večer len 300 €/MWh < prah VT 333 – vo VT sa nenabíja ani keď je zapnuté
+    cfg = P.PlanConfig(capacity_kwh=34, min_soc=10, max_soc=100, charge_kw=10, export_kw=10, threshold=233, sell_fee=15, price_nt=120, price_vt=210, vt_charge=True)
+    _, p = run(ts(28, 10), 15, price_fn=lambda h: 300 if 15 <= h < 22 else 150, cfg=cfg)
+    assert p.nakup_vt_kwh == 0
+    assert not any(a == "N" for t, _, a in p.sloty if ts(28, 10) <= t < ts(28, 13, 45))
+
+
+def test_vt_charging_not_needed_when_nt_is_enough():
+    # dlhá nočná NT nabije všetko – VT nabíjanie netreba
+    cfg = P.PlanConfig(capacity_kwh=20, min_soc=10, max_soc=100, charge_kw=10, export_kw=10, threshold=233, sell_fee=15, price_nt=120, price_vt=210, vt_charge=True, nt_intervals=((1320, 360),))
+    _, p = run(ts(28, 20), 15, price_fn=lambda h: 850 if 17 <= h < 19 else 150, cfg=cfg)
+    assert p.nakup_vt_kwh == 0

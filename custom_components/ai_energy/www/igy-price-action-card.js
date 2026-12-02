@@ -6,7 +6,7 @@
  *   type: custom:igy-price-action-card
  *   title: Cena elektriny
  *   price_entity: sensor.ai_energy_ceny          # atribút ceny: [{t: unix s, p: €/MWh}, …] po 15 min
- *   threshold_entity: input_number.ai_fve_prah     # prah predaja – ceny nad ním sú zelené
+ *   threshold_entity: sensor.ai_energy_min_predajna_cena  # min. predajná cena – ceny nad ňou sú zelené
  *   plan_entity: sensor.ai_fve_plan                # voliteľné – template senzor AI plánu (sloty [[t, soc, akcia]])
  *   soc_entity: sensor.smartshunt_soc_keep         # voliteľné – aktuálne SOC
  *   merge: 30                                      # voliteľné – bloky ≤ 30 min sa zlúčia do susedného (bodka „+ ●“)
@@ -15,7 +15,7 @@
  */
 (function () {
   'use strict';
-  const VERSION = '3.3.0';
+  const VERSION = '3.4.0';
   // cena: neutrálna škála (nekoliduje s farbami akcií) – lacné svetlé, bežné sivé, nad prahom predaja zelená (ako predaj)
 const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' };
   const ACT = {
@@ -93,7 +93,7 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
     static getStubConfig(hass) {
       const st = hass ? hass.states : {}, f = (re) => Object.keys(st).find((id) => re.test(id));
       const c = { price_entity: f(/^sensor\.ai_energy_ceny$/) || f(/^sensor\.okte_ceny/) || 'sensor.ai_energy_ceny' };
-      [['threshold_entity', /^number\.ai_energy_prah_predaja$|^input_number\.ai_fve_prah/], ['plan_entity', /^sensor\.ai_energy_plan$|^sensor\.ai_fve_plan/]].forEach(([k, re]) => { const x = f(re); if (x) c[k] = x; });
+      [['threshold_entity', /^sensor\.ai_energy_min_predajna_cena$|^input_number\.ai_fve_prah/], ['plan_entity', /^sensor\.ai_energy_plan$|^sensor\.ai_fve_plan/]].forEach(([k, re]) => { const x = f(re); if (x) c[k] = x; });
       // SOC: pri pláne AI Energy ho karta berie z plánu (atribút soc_entity) – tu sa nenastavuje.
       // Pri starom template pláne skúsi prvý senzor s "soc" a device_class battery.
       if (c.plan_entity !== 'sensor.ai_energy_plan') {
@@ -105,6 +105,8 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
     setConfig(c) {
       if (!c || !c.price_entity) throw new Error('Zadaj price_entity (senzor s atribútom ceny).');
       this._cfg = Object.assign({ title: 'Cena elektriny', unit: '€/MWh', thresholds: [15, 88, 185], merge: 30 }, c);
+      // AI Energy 0.12: „Min. predajná cena“ je senzor (z marže), číslo prah_predaja už neexistuje
+      if (this._cfg.threshold_entity === 'number.ai_energy_prah_predaja') this._cfg.threshold_entity = 'sensor.ai_energy_min_predajna_cena';
       this._built = false; this._day = this._day || 0;
       if (this._open == null) { try { this._open = localStorage.getItem('hpc-open') === '1'; } catch (z) { this._open = false; } }
       if (this._hass) this._render();
@@ -119,6 +121,7 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
     _hm(t) { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
     _dur(ms) { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return (h ? h + ' h' : '') + (h && m % 60 ? ' ' : '') + (m % 60 ? (m % 60) + ' min' : ''); }
     _prah() { const s = this._st(this._cfg.threshold_entity); const v = s ? parseFloat(s.state) : NaN; return isNaN(v) ? (this._cfg.threshold != null ? +this._cfg.threshold : null) : v; }
+    _prahVt() { const s = this._st(this._cfg.threshold_entity), a = s ? s.attributes : {}; return a.nabijanie_vt && a.vt != null ? +a.vt : null; }
     _col(p, prah) { const t = this._cfg.thresholds || []; if (prah != null && p >= prah) return C.high; if (p < (t[1] != null ? t[1] : 88)) return C.cheap; return C.norm; }
 
     // sloty plánu → bloky; krátke prepnutia (≤ merge min) sa zlúčia do susedného bloku a zapamätajú ako „mix“
@@ -158,7 +161,7 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
     _render() {
       if (!this._hass || !this._cfg) return;
       const c = this._cfg, ps = this._st(c.price_entity), pl = this._st(c.plan_entity), se = this._st((pl && pl.attributes.soc_entity) || c.soc_entity);
-      const sig = [ps && ps.last_updated, pl && pl.last_updated, this._prah(), this._day, this._past, this._open, [...(this._exp || [])].join(','), se && se.state, Math.floor(Date.now() / 60000)].join('|');
+      const sig = [ps && ps.last_updated, pl && pl.last_updated, this._prah(), this._prahVt(), this._day, this._past, this._open, [...(this._exp || [])].join(','), se && se.state, Math.floor(Date.now() / 60000)].join('|');
       if (this._built && sig === this._sig) return; this._sig = sig;
       if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
       if (!this._built) {
@@ -207,6 +210,8 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
       let svg = `<svg viewBox="0 0 100 ${H + 12}" preserveAspectRatio="none" style="height:${H + 12}px">`, yl = '';
       for (let v = 100; v <= pmax; v += 100) { svg += `<line x1="0" x2="100" y1="${Y(v).toFixed(2)}" y2="${Y(v).toFixed(2)}" stroke="currentColor" stroke-opacity=".08" vector-effect="non-scaling-stroke"/>`; yl += `<span class="yl" style="top:${Y(v).toFixed(1)}px">${v}</span>`; }
       if (prah != null) svg += `<line x1="0" x2="100" y1="${Y(prah).toFixed(2)}" y2="${Y(prah).toFixed(2)}" stroke="${C.high}" stroke-opacity=".75" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>`;
+      const pvt = this._prahVt();
+      if (pvt != null && pvt <= pmax) svg += `<line x1="0" x2="100" y1="${Y(pvt).toFixed(2)}" y2="${Y(pvt).toFixed(2)}" stroke="${C.high}" stroke-opacity=".4" stroke-dasharray="1 3" vector-effect="non-scaling-stroke"/>`;
       svg += day.map((x) => { const y = Y(x[1]), top = Math.min(y, y0), hh = Math.max(0.6, Math.abs(y0 - y)); return `<rect x="${(X(x[0]) + bw * .1).toFixed(2)}" y="${top.toFixed(2)}" width="${(bw * .8).toFixed(2)}" height="${hh.toFixed(2)}" fill="${this._col(x[1], prah)}" opacity="${isToday && x[0] + 900000 <= now ? .3 : .85}"/>`; }).join('');
       svg += blocks.map((b) => { const a = Math.max(b.t, T0), z = Math.min(b.e, T1); return `<rect x="${(X(a) + .15).toFixed(2)}" y="${H + 6}" width="${Math.max(.3, X(z) - X(a) - .3).toFixed(2)}" height="6" fill="${ACT[b.c].c}" opacity="${isToday && b.e <= now ? .35 : 1}"/>`; }).join('');
       if (isToday) svg += `<line x1="${X(now).toFixed(2)}" x2="${X(now).toFixed(2)}" y1="0" y2="${H + 12}" stroke="currentColor" stroke-width="1.2" vector-effect="non-scaling-stroke"/>`;
@@ -216,7 +221,7 @@ const C = { cheap: '#d1d1d6', norm: '#8e8e93', high: '#30d158', sol: '#ffc53d' }
       const lo = day.reduce((a, x) => x[1] < a[1] ? x : a), hi = day.reduce((a, x) => x[1] > a[1] ? x : a);
       const info = cp ? `teraz <b style="color:${this._col(cp[1], prah) === C.high ? C.high : 'var(--primary-text-color)'}">${Math.round(cp[1])}</b>` : `Ø <b>${Math.round(avg(T0, T1))}</b>`;
       const curId = this._hass.states['sensor.ai_energy_aktualna_cena'] ? 'sensor.ai_energy_aktualna_cena' : c.price_entity;
-      h += `<div class="box pr"><div class="pt num"><span data-more="${esc(curId)}">${info} <small>${esc(unit)}</small></span><span><span data-more="${esc(c.price_entity)}">min ${Math.round(lo[1])} · max ${Math.round(hi[1])}</span>${prah != null ? ` · <i data-more="${esc(c.threshold_entity || '')}" style="color:${C.high}">prah ${Math.round(prah)}</i>` : ''}</span></div><div class="ch">${svg}${yl}<div class="hov"></div><div class="tip"></div></div>${xa}</div>`;
+      h += `<div class="box pr"><div class="pt num"><span data-more="${esc(curId)}">${info} <small>${esc(unit)}</small></span><span><span data-more="${esc(c.price_entity)}">min ${Math.round(lo[1])} · max ${Math.round(hi[1])}</span>${prah != null ? ` · <i data-more="${esc(c.threshold_entity || '')}" style="color:${C.high}">prah ${Math.round(prah)}${pvt != null ? ` · VT ${Math.round(pvt)}` : ''}</i>` : ''}</span></div><div class="ch">${svg}${yl}<div class="hov"></div><div class="tip"></div></div>${xa}</div>`;
       this._tipD = { day, T0, H, prah, unit, sl };
       // časová os (rozbaľovacia)
       if (blocks.length) {

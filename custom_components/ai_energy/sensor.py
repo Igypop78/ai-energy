@@ -38,6 +38,7 @@ async def async_setup_entry(
             ReasonSensor(d.plan, entry),
             ThresholdNowSensor(d.plan, entry),
             TargetSocSensor(d.plan, entry),
+            MinPriceSensor(d.plan, entry),
         ]
     )
     if d.ev:
@@ -150,8 +151,10 @@ class PlanSensor(_Base):
             "trzba": round(p.trzba, 2),
             "nakup_kwh": round(p.nakup_kwh, 1),
             "nakup_eur": round(p.nakup_eur, 2),
+            "nakup_vt_kwh": round(p.nakup_vt_kwh, 1),
             "fve_kwh": round(p.fve_kwh, 1),
-            "prah": cfg.threshold,
+            "prah": round(cfg.threshold, 1),
+            "prah_vt": round(cfg.threshold_vt, 1) if cfg.vt_charge else None,
             "min_soc": cfg.min_soc,
             "max_soc": cfg.max_soc,
             "soc": d.get("soc"),
@@ -221,6 +224,36 @@ class ThresholdNowSensor(_Base):
     def native_value(self) -> float | None:
         rec = self.coordinator.data.get("rec")
         return round(rec.okno.hranica, 1) if rec and rec.okno and rec.okno.hranica else None
+
+
+class MinPriceSensor(_Base):
+    """Min. predajná cena (spotová mierka, €/MWh) – vypočítaná z marže. Stav = energia z NT, atribút vt = z VT."""
+
+    coordinator: PlanCoordinator
+    _attr_icon = "mdi:cash-lock"
+    _attr_native_unit_of_measurement = UNIT
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator: PlanCoordinator, entry: AiEnergyConfigEntry) -> None:
+        super().__init__(coordinator, entry, "min_predajna_cena")
+
+    @property
+    def native_value(self) -> float:
+        return round(self.coordinator.plan_config().threshold, 1)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        c = self.coordinator.plan_config()
+        return {
+            "nt": round(c.threshold, 1),
+            "vt": round(c.threshold_vt, 1),
+            "nabijanie_vt": c.vt_charge,
+            "marza": c.margin,
+            "opotrebenie": c.wear,
+            "poplatok": c.sell_fee,
+            "nakup_nt": c.price_nt,
+            "nakup_vt": c.price_vt,
+        }
 
 
 class TargetSocSensor(_Base):

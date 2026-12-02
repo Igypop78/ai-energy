@@ -47,7 +47,9 @@ DEFAULT_PV_TODAY = "sensor.solcast_pv_forecast_forecast_today"
 DEFAULT_PV_TOMORROW = "sensor.solcast_pv_forecast_forecast_tomorrow"
 
 # --- nastavenia ako entity (number) – kľúče a predvoľby ---
-SET_THRESHOLD = "prah_predaja"
+SET_THRESHOLD = "prah_predaja"  # do 0.11 – nahradené maržou (migrácia)
+SET_MARGIN = "marza"  # požadovaná marža €/MWh – z nej sa počíta min. predajná cena NT / VT
+SET_VT_CHARGE = "nabijanie_vt"  # switch – nabíjať aj vo VT, ak sa to oplatí
 SET_MIN_SOC = "min_soc"
 SET_MAX_SOC = "max_soc"
 SET_CHARGE_KW = "nabijaci_vykon"
@@ -63,9 +65,15 @@ MARGIN_EUR_MWH = 40.0  # požadovaný zisk €/MWh (predvoľba pre prah)
 CHARGE_EFFICIENCY = 0.9
 
 
-def default_threshold(price_nt: float, sell_fee: float) -> float:
-    """Predvolený prah predaja: energia nabitá v NT (so stratami) + opotrebenie + marža + poplatok."""
-    return round(sell_fee + price_nt / CHARGE_EFFICIENCY + WEAR_EUR_MWH + MARGIN_EUR_MWH)
+def default_threshold(price: float, sell_fee: float, margin: float = MARGIN_EUR_MWH) -> float:
+    """Min. predajná cena (spotová mierka): nákup (so stratami) + opotrebenie + marža + poplatok výkupcu."""
+    return sell_fee + price / CHARGE_EFFICIENCY + WEAR_EUR_MWH + margin
+
+
+def margin_from_threshold(threshold: float, price_nt: float, sell_fee: float) -> float:
+    """Migrácia: starý ručný prah predaja → marža (zaokrúhlená na 5 €/MWh, 0–500)."""
+    m = threshold - default_threshold(price_nt, sell_fee, 0.0)
+    return float(min(500.0, max(0.0, round(m / 5) * 5)))
 
 
 # --- konfigurácia: nabíjanie auta (v0.3) ---

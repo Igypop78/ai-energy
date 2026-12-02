@@ -502,6 +502,9 @@
       },
       "auto_dovod": {
         "name": "Auto – dôvod"
+      },
+      "min_predajna_cena": {
+        "name": "Min. predajná cena"
       }
     },
     "binary_sensor": {
@@ -510,9 +513,6 @@
       }
     },
     "number": {
-      "prah_predaja": {
-        "name": "Min. predajná cena"
-      },
       "min_soc": {
         "name": "Min SOC na konci dňa"
       },
@@ -530,6 +530,9 @@
       },
       "auto_spot_cena": {
         "name": "Auto AI – lacný spot do"
+      },
+      "marza": {
+        "name": "Požadovaná marža"
       }
     },
     "select": {
@@ -588,6 +591,9 @@
       },
       "balancovanie": {
         "name": "Balancovanie batérie"
+      },
+      "nabijanie_vt": {
+        "name": "Nabíjanie aj vo VT"
       }
     }
   },

@@ -38,7 +38,9 @@ from .const import (
     SET_MIN_SOC,
     SET_BALANCING,
     SET_PV_CORRECTION,
-    SET_THRESHOLD,
+    SET_MARGIN,
+    SET_VT_CHARGE,
+    default_threshold,
     BAT_CONTROL,
     BAT_DUR,
     BAT_MODE,
@@ -138,6 +140,7 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def plan_config(self) -> PlanConfig:
         c, s = self.cfg, self.settings
+        fee, nt = effective_sell_fee(c), float(c.get(CONF_PRICE_NT, DEFAULT_PRICE_NT))
         return PlanConfig(
             capacity_kwh=float(c.get(CONF_CAPACITY, DEFAULT_CAPACITY)),
             min_soc=s[SET_MIN_SOC],
@@ -145,9 +148,10 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             charge_kw=s[SET_CHARGE_KW],
             export_kw=float(c.get(CONF_EXPORT_KW, DEFAULT_EXPORT_KW)),
             house_kw=self.house_kw,
-            threshold=s[SET_THRESHOLD],
-            sell_fee=effective_sell_fee(c),
-            price_nt=float(c.get(CONF_PRICE_NT, DEFAULT_PRICE_NT)),
+            threshold=default_threshold(nt, fee, s[SET_MARGIN]),
+            margin=s[SET_MARGIN],
+            sell_fee=fee,
+            price_nt=nt,
             price_vt=float(c.get(CONF_PRICE_VT, DEFAULT_PRICE_VT)),
             nt_intervals=_intervals(c.get(CONF_NT_INTERVALS, DEFAULT_NT_INTERVALS)),
             pv_correction=s[SET_PV_CORRECTION] / 100,
@@ -156,6 +160,7 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             sell_bands=_intervals(c.get(CONF_SELL_BANDS)),
             sell_band_price=float(c.get(CONF_SELL_BAND_PRICE) or 0),
             balancing=bool(s.get(SET_BALANCING, False)),
+            vt_charge=bool(s.get(SET_VT_CHARGE, False)),
         )
 
     async def _async_update_house(self) -> None:

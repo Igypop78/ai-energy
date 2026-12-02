@@ -107,3 +107,30 @@ async def test_ev_power_entity_in_kw(hass):
     await hass.async_block_till_done()
     w = [c.data for c in calls if c.data.get("entity_id") == "number.wallbox_power"]
     assert w and w[-1]["value"] == 11.0  # 16 A × 3 × 230 V = 11,04 kW → krok 0,1
+
+
+async def test_margin_and_vt_charging(hass):
+    """Marža → min. predajná cena NT/VT; prepínač nabíjania vo VT; migrácia zo starého prahu."""
+    from homeassistant.core import State
+    from pytest_homeassistant_custom_component.common import mock_restore_cache
+
+    # 0.11: ručne nastavený prah 263 €/MWh (poplatok 15 + 120/0,9 + 45 = 193,3 → marža 70)
+    mock_restore_cache(hass, [State("number.ai_energy_prah_predaja", "263")])
+    hass.states.async_set("sensor.okte_prices_today", "unknown")
+    hass.states.async_set("sensor.battery_soc", "50", {"unit_of_measurement": "%"})
+    entry = MockConfigEntry(domain=DOMAIN, data={"price_today": "sensor.okte_prices_today", "soc_entity": "sensor.battery_soc",
+                                                 "capacity_kwh": 10, "house_kwh_day": 12, "price_nt": 120, "price_vt": 210, "sell_fee": 15})
+    entry.add_to_hass(hass)
+    with patch("custom_components.ai_energy.async_setup", return_value=True):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+    assert float(hass.states.get("number.ai_energy_marza").state) == 70
+    mp = hass.states.get("sensor.ai_energy_min_predajna_cena")
+    assert round(float(mp.state)) == 263
+    assert round(mp.attributes["vt"]) == 363 and mp.attributes["nabijanie_vt"] is False
+    assert hass.states.get("switch.ai_energy_nabijanie_vt").state == "off"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.ai_energy_nabijanie_vt"}, blocking=True)
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.ai_energy_marza", "value": 40}, blocking=True)
+    await hass.async_block_till_done()
+    cfg = entry.runtime_data.plan.plan_config()
+    assert cfg.vt_charge is True and round(cfg.threshold) == 233 and round(cfg.threshold_vt) == 333

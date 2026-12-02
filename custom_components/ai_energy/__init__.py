@@ -11,17 +11,15 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CARD_NAME,
     CARD_URL,
     CONTROL_CARDS_URL,
-    CONF_PRICE_NT,
     DEFAULT_MAX_SOC,
     DEFAULT_MIN_SOC,
-    DEFAULT_PRICE_NT,
     DEFAULT_PV_CORRECTION,
     DOMAIN,
     PLATFORMS,
@@ -30,11 +28,12 @@ from .const import (
     SET_MIN_SOC,
     SET_BALANCING,
     SET_PV_CORRECTION,
+    SET_MARGIN,
     SET_THRESHOLD,
+    SET_VT_CHARGE,
+    MARGIN_EUR_MWH,
     CONF_CHARGE_KW,
     DEFAULT_CHARGE_KW,
-    default_threshold,
-    effective_sell_fee,
 )
 from .coordinator import PriceCoordinator
 from .ev_controller import EvController, default_ev_settings, ev_enabled
@@ -73,12 +72,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 def initial_settings(entry: ConfigEntry) -> dict[str, float]:
     cfg = {**entry.data, **entry.options}
     return {
-        SET_THRESHOLD: float(default_threshold(float(cfg.get(CONF_PRICE_NT, DEFAULT_PRICE_NT)), effective_sell_fee(cfg))),
+        SET_MARGIN: MARGIN_EUR_MWH,
         SET_MIN_SOC: DEFAULT_MIN_SOC,
         SET_MAX_SOC: DEFAULT_MAX_SOC,
         SET_CHARGE_KW: float(cfg.get(CONF_CHARGE_KW, DEFAULT_CHARGE_KW)),
         SET_PV_CORRECTION: DEFAULT_PV_CORRECTION,
         SET_BALANCING: False,
+        SET_VT_CHARGE: False,
     }
 
 
@@ -101,6 +101,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: AiEnergyConfigEntry) -> 
     entry.runtime_data = data
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # 0.12: „Min. predajná cena“ nahradila marža – starú entitu odstráň (hodnota sa preniesla do marže)
+    reg = er.async_get(hass)
+    if old := reg.async_get_entity_id("number", DOMAIN, f"{entry.entry_id}_{SET_THRESHOLD}"):
+        reg.async_remove(old)
     if data.ev:
         # až po obnovení nastavení auta z entít (select, switch…) – prvé rozhodnutie už s nimi
         await data.ev.async_refresh()

@@ -15,7 +15,11 @@ Princíp:
 
 Akcie v pláne (1 písmeno – kompaktné pre atribúty a kartu):
   P predaj z batérie, E predaj len z FVE, N nabíjanie zo siete, G dom zo siete (batéria stojí),
-  F FVE nabíja batériu, O batéria plná / prebytok do siete, D dom z batérie
+  F FVE nabíja batériu, O batéria plná / prebytok do siete, D dom z batérie, B balancovanie
+
+Nabíjanie vo VT (voliteľné): ak NT nestihne nabiť energiu na predaje, ktoré pokryjú aj drahší nákup
+vo VT (cena ≥ prah VT = poplatok + VT/účinnosť + opotrebenie + marža), batéria sa dobije zo siete
+aj vo VT – tesne pred NT (alebo po nej, pred predajom).
 """
 
 from __future__ import annotations
@@ -45,7 +49,9 @@ class PlanConfig:
     charge_kw: float = 8.0  # nabíjanie zo siete
     export_kw: float = 10.0  # predaj z batérie (výkon meniča)
     house_kw: float = 0.8  # priemerná spotreba domu
-    threshold: float = 233.0  # min. predajná cena €/MWh
+    threshold: float = 233.0  # min. predajná cena €/MWh (energia nabitá v NT) – v spotovej mierke
+    margin: float = 40.0  # požadovaná marža €/MWh (len informačne – prah ju už obsahuje)
+    vt_charge: bool = False  # nabíjať aj vo VT, ak sa to oplatí
     sell_fee: float = 15.0  # výkupca strháva €/MWh
     price_nt: float = 120.0  # €/MWh
     price_vt: float = 210.0  # €/MWh
@@ -65,6 +71,11 @@ class PlanConfig:
     def house_shift(self) -> bool:
         """Oplatí sa v NT nabiť batériu aj na spotrebu domu vo VT (NT so stratami + opotrebenie < VT)?"""
         return self.price_nt / self.charge_eff + self.wear < self.price_vt
+
+    @property
+    def threshold_vt(self) -> float:
+        """Min. predajná cena pre energiu nabitú vo VT (prah NT + rozdiel taríf so stratami)."""
+        return self.threshold + (self.price_vt - self.price_nt) / self.charge_eff
 
     @property
     def kwh_slot(self) -> float:
@@ -90,6 +101,10 @@ class Window:
     kandidati: list = field(default_factory=list, repr=False)  # úseky nad prahom zoradené od najdrahšieho
     rezerva_dalej: float = 0.0  # kWh nad min SOC, ktoré treba nechať pre ďalšie okno (jeho NT ho nestihne nabiť)
     cena_dalej: float = 0.0  # čistá predajná cena, za ktorú by sa táto energia predala v ďalšom okne
+    vt_sloty: set[int] = field(default_factory=set)  # sloty vo VT, kedy sa nabíja zo siete pre toto okno
+    vt_pred: float = 0.0  # SOC, na ktorý nabiť vo VT pred NT (zvyšok dobije NT)
+    vt_ciel: float = 0.0  # SOC, na ktorý nabiť vo VT po NT
+    vt_predaj_od: int = 0  # prvý predaj, kvôli ktorému sa nabíja vo VT
 
 
 @dataclass
@@ -100,6 +115,7 @@ class Plan:
     trzba: float = 0.0
     nakup_kwh: float = 0.0
     nakup_eur: float = 0.0
+    nakup_vt_kwh: float = 0.0
     fve_kwh: float = 0.0
     koniec: int = 0
 
@@ -248,6 +264,7 @@ def plan(
         else:
             e0 = max(0.0, carry)
             e = max(e0, min(e_ciel, e0 + nt_h * cfg.charge_kw)) + pb_spolu
+        e += _plan_vt(w, windows, slots, slot0, e, e_ciel, pb_spolu, nt_h, now_ts, cfg)
         e_sell = e - house_reserve(slots, w, max(start, w.nt_do), cfg)
         # drahšie úseky ako v ďalšom okne smú použiť celú energiu, lacnejšie nechajú rezervu pre ďalšie okno
         top = []
@@ -276,6 +293,8 @@ def plan(
         pridane = False
         for w in windows:
             vt_end = w.nt2 if w.nt2 else w.do
+            # nabíjanie vo VT pre ďalšie okno už patrí ďalšiemu oknu – koniec tohto okna je pred ním
+            vt_end = min([vt_end] + [t for o in windows if o is not w for t in o.vt_sloty if w.od <= t < vt_end])
             pred = [r for r in out.sloty if w.od <= r[0] < vt_end]
             if not pred or w.od in hotove:
                 continue
@@ -324,6 +343,8 @@ def _simulate(slots: list[dict[str, float]], windows: list[Window], soc: float, 
         out.fve_kwh += x["pv"]
         noc_ok = _night_ok(t, s, avail, pool, ntw, cfg)
         energia_ok = avail >= 0.3 if posledna == "predaj" else (avail >= 0.3 and avail + x["pb"] >= kwh_slot)
+        vtw = next((w for w in windows if t in w.vt_sloty), None)
+        vt_tgt = (vtw.vt_pred if t < vtw.nt_od else vtw.vt_ciel) if vtw else 0.0
 
         if t in pool.predaj and energia_ok and noc_ok:
             akcia = "P"
@@ -336,6 +357,11 @@ def _simulate(slots: list[dict[str, float]], windows: list[Window], soc: float, 
             akcia = "E"
             out.predaj_kwh += x["pb"]
             out.trzba += _sell(x, cfg) * x["pb"] / 1000
+        elif vtw is not None and (s < vt_tgt - cfg.hysteresis_soc or (posledna == "N" and s < vt_tgt)):
+            akcia = "N"  # nabíjanie vo VT – predaj neskôr pokryje aj drahší nákup
+            kwh = min(cfg.charge_kw * SLOT / 3600 + x["pb"], (vt_tgt - s) / 100 * kap)
+            s += kwh / kap * 100
+            out.nakup_vt_kwh += max(0.0, kwh - x["pb"])
         elif je_nt and (s < ciel - cfg.hysteresis_soc or (posledna == "N" and s < ciel)):  # rovnaká hysterézia ako odporúčanie
             akcia = "N"
             kwh = min(cfg.charge_kw * SLOT / 3600 + x["pb"], (ciel - s) / 100 * kap)
@@ -364,10 +390,76 @@ def _simulate(slots: list[dict[str, float]], windows: list[Window], soc: float, 
         out.sloty.append([t, round(s, 1), akcia])
         out.koniec = t + SLOT
 
-    # nákup v NT vrátane strát nabíjania (~10 %)
-    out.nakup_kwh = out.nakup_kwh / 0.9
-    out.nakup_eur = out.nakup_kwh * cfg.price_nt / 1000
+    # nákup zo siete vrátane strát nabíjania (~10 %)
+    nt_kwh = out.nakup_kwh / cfg.charge_eff
+    out.nakup_vt_kwh = out.nakup_vt_kwh / cfg.charge_eff
+    out.nakup_kwh = nt_kwh + out.nakup_vt_kwh
+    out.nakup_eur = (nt_kwh * cfg.price_nt + out.nakup_vt_kwh * cfg.price_vt) / 1000
     return out
+
+
+def _plan_vt(
+    w: Window,
+    windows: Sequence[Window],
+    slots: Sequence[Mapping[str, float]],
+    slot0: int,
+    e: float,
+    e_ciel: float,
+    pb_spolu: float,
+    nt_h: float,
+    now_ts: float,
+    cfg: PlanConfig,
+) -> float:
+    """Nabíjanie vo VT pre okno w: koľko kWh navyše (0 = nie).
+
+    Nabíja sa len energia na predaje s cenou ≥ prah VT, ktorú NT (+ zostatok + slnko) nestihne nabiť.
+    Sloty: VT tesne pred NT (dozadu), potom VT po NT pred predajom. Nikdy nie v predajných slotoch.
+    """
+    w.vt_sloty, w.vt_pred, w.vt_ciel, w.vt_predaj_od = set(), 0.0, 0.0, 0
+    if not cfg.vt_charge or cfg.sell_mode == "none" or cfg.charge_kw <= 0:
+        return 0.0
+    vt_kand = [x for x in w.kandidati if _cmp(x, cfg) >= cfg.threshold_vt]
+    if not vt_kand:
+        return 0.0
+    kap, kwh_slot = cfg.capacity_kwh, cfg.kwh_slot
+    rez = house_reserve(slots, w, max(slot0, w.od, w.nt_do), cfg)
+    chce = min(len(vt_kand) * kwh_slot + rez, e_ciel + pb_spolu)
+    chyba = chce - e
+    if chyba < 0.5:
+        return 0.0
+    na_slot = cfg.charge_kw * SLOT / 3600
+    n = math.ceil(chyba / na_slot - 1e-9) + 1  # +1 rezerva (dom, straty) – simulácia aj tak skončí na cieli
+    prvy = min(int(x["t"]) for x in vt_kand)
+    predaje = {t for o in windows for t in o.predaj} | {int(x["t"]) for x in w.kandidati}
+
+    def volny(t: int) -> bool:
+        if t < slot0 or t in predaje:
+            return False
+        return not any(o.nt_od <= t < o.nt_do for o in windows) and not any(t in o.vt_sloty for o in windows)
+
+    vybrane: list[int] = []
+    # pred NT – dozadu, najviac po koniec predchádzajúcej NT
+    hranica = max([o.nt_do for o in windows if o.nt_do <= w.nt_od] + [slot0 - SLOT])
+    t = int(w.nt_od // SLOT * SLOT) - SLOT
+    while len(vybrane) < n and t >= hranica and t >= slot0:
+        if volny(t):
+            vybrane.append(t)
+        t -= SLOT
+    # po NT – dopredu, do prvého predaja, kvôli ktorému sa nabíja
+    t = max(int(w.nt_do), slot0)
+    while len(vybrane) < n and t < prvy:
+        if volny(t):
+            vybrane.append(t)
+        t += SLOT
+    if not vybrane:
+        return 0.0
+    nt_kwh = nt_h * cfg.charge_kw
+    e_ciel_vt = max(0.0, min(chce - pb_spolu, e_ciel))  # energia nad min SOC na konci nabíjania
+    w.vt_sloty = set(vybrane)
+    w.vt_ciel = min(cfg.max_soc, cfg.min_soc + max(0.0, e_ciel_vt) / kap * 100)
+    w.vt_pred = max(cfg.min_soc, w.vt_ciel - nt_kwh / kap * 100)
+    w.vt_predaj_od = prvy
+    return min(chyba, len(vybrane) * na_slot)
 
 
 def _ciel(w: Window, slots: Sequence[Mapping[str, float]], start: int, cfg: PlanConfig) -> None:
@@ -466,6 +558,16 @@ def recommend(
     if predaj:
         hr = pool.hranica if pool.hranica > 0 else cfg.threshold
         return Recommendation(MODE_SELL, f"Predaj {c} € ≥ hranica {hr:.0f} € ({okno}, SOC {s_txt} / min {cfg.min_soc:.0f} %)", pool)
+    vtw = next((w for w in p.okna if slot0 in w.vt_sloty), None)
+    if vtw is not None:
+        tgt = vtw.vt_pred if slot0 < vtw.nt_od else vtw.vt_ciel
+        if (current_mode == MODE_CHARGE and soc < tgt) or soc < tgt - cfg.hysteresis_soc:
+            od = datetime.fromtimestamp(vtw.vt_predaj_od, tz).strftime("%H:%M")
+            return Recommendation(
+                MODE_CHARGE,
+                f"VT nabíjanie: SOC {s_txt} → {tgt:.0f} % – predaj od {od} za ≥ {cfg.threshold_vt:.0f} € pokryje VT aj maržu",
+                pool,
+            )
     if export_fve:
         return Recommendation(MODE_SELL_PV, f"Predaj len z FVE {prebytok:.1f} kW za {c} € – batéria na minime ({s_txt}), nevybíja sa", pool)
     if nabijat:

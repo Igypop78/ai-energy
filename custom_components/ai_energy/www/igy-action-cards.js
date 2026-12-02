@@ -7,10 +7,10 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const E = {
     mode: 'sensor.ai_energy_odporucany_rezim', why: 'sensor.ai_energy_dovod', plan: 'sensor.ai_energy_plan',
-    minSoc: 'number.ai_energy_min_soc', maxSoc: 'number.ai_energy_max_soc', prah: 'number.ai_energy_prah_predaja',
+    minSoc: 'number.ai_energy_min_soc', maxSoc: 'number.ai_energy_max_soc', marza: 'number.ai_energy_marza', minPrice: 'sensor.ai_energy_min_predajna_cena', vt: 'switch.ai_energy_nabijanie_vt',
     chargeKw: 'number.ai_energy_nabijaci_vykon', pvCorr: 'number.ai_energy_korekcia_fve',
     evMode: 'select.ai_energy_auto_rezim', evTime: 'time.ai_energy_auto_cas', evA: 'number.ai_energy_auto_prud',
     evWhy: 'sensor.ai_energy_auto_dovod', evCtl: 'switch.ai_energy_auto_riadenie', evNt: 'switch.ai_energy_auto_nt',
@@ -159,7 +159,7 @@
     _render() {
       if (!this._hass || !this._cfg) return;
       const pid = this._powerId();
-      if (!this._changed([E.mode, E.why, E.plan, E.minSoc, E.maxSoc, E.prah, E.chargeKw, E.pvCorr, E.batMode, E.batDur, E.batCtl, E.balance, pid].filter(Boolean))) return;
+      if (!this._changed([E.mode, E.why, E.plan, E.minSoc, E.maxSoc, E.marza, E.minPrice, E.vt, E.chargeKw, E.pvCorr, E.batMode, E.batDur, E.batCtl, E.balance, pid].filter(Boolean))) return;
       const m = this._s(E.mode);
       if (!m) { this._shell('AI nastavenia', 'mdi:home-battery', '', '<div class="msg">Nenašiel som AI Energy. Nainštaluj a nastav integráciu AI Energy.</div>'); return; }
       const ap = m.attributes.aplikovany_rezim || m.state, man = !!m.attributes.rucne;
@@ -207,7 +207,8 @@
           + this._slider(E.minSoc, 'Min SOC na konci dňa', '#64d2ff', '%')
           + `<div class="small" style="margin:-2px 2px 6px">predaj skončí tak, aby po spotrebe domu do ďalšej NT ostala batéria na tejto hodnote</div>`
           + this._slider(E.maxSoc, 'Max SOC nabíjania zo siete', '#ff453a', '%')
-          + this._stepper(E.prah, 'Min. predajná cena', this._prahHint(pa), 5, kwh)
+          + this._stepper(E.marza, 'Požadovaná marža', this._prahHint(pa), 5, kwh)
+          + this._toggle(E.vt, 'Nabíjanie aj vo VT', 'keď NT nestihne nabiť a predaj pokryje VT nákup aj maržu')
           + this._toggle(E.balance, 'Balancovanie batérie', 'v NT nabije na 100 % a drží nabíjanie do konca NT (ak sa nepredáva)')
           + `<div class="sub">Pokročilé</div>`
           + this._stepper(E.chargeKw, 'Nabíjací výkon zo siete', '', 0.5, (v) => fmt(v, 1) + ' kW')
@@ -244,15 +245,18 @@
     }
   }
 
-  // či min. predajná cena práve niečo mení: predaj v okne určuje aj množstvo energie (top N najdrahších úsekov)
+  // marža → min. predajná cena (NT, pri zapnutom VT aj VT) + či práve niečo mení
   IgyBatteryActionCard.prototype._prahHint = function (pa) {
-    const prah = this._v(E.prah), now = Date.now() / 1000;
-    const w = (pa.okna || []).find((x) => x.od <= now && now < x.do);
-    if (prah == null || !w) return 'pod ňou sa z batérie nepredáva';
+    const mp = this._s(E.minPrice), now = Date.now() / 1000;
+    const prah = mp ? parseFloat(mp.state) : NaN, a = mp ? mp.attributes : {};
+    if (isNaN(prah)) return 'zisk na 1 kWh nad nákup, straty a opotrebenie';
     const k = (v) => fmt(v / 1000, 3);
-    if (!w.hranica) return `v tomto okne nie je nič na predaj nad ${k(prah)} €/kWh`;
-    if (w.hranica > prah + 0.5) return `teraz nič nemení – predáva sa od ${k(w.hranica)} €/kWh (energie je menej než drahých úsekov)`;
-    return 'teraz obmedzuje predaj – lacnejšie úseky sa nepredajú';
+    let t = `min. predajná cena ${k(prah)} €/kWh` + (a.nabijanie_vt && a.vt ? ` · z VT ${k(a.vt)} €/kWh` : '');
+    const w = (pa.okna || []).find((x) => x.od <= now && now < x.do);
+    if (!w) return t;
+    if (!w.hranica) return t + ' – v tomto okne nie je nič nad ňou';
+    if (w.hranica > prah + 0.5) return t + ` – teraz nič nemení, predáva sa od ${k(w.hranica)} €/kWh`;
+    return t + ' – teraz obmedzuje predaj';
   };
 
   IgyBatteryActionCard.prototype._wireExtra = function (r) {

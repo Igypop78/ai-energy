@@ -2,6 +2,21 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.12.0] – 2026-12-02
+
+### Pridané
+- **Nabíjanie aj vo VT** (`switch.ai_energy_nabijanie_vt`, predvolene vypnuté): keď NT nestihne nabiť batériu na drahý
+  predaj, dobije sa zo siete aj vo vysokej tarife – tesne pred NT (alebo po nej, pred predajom). Len ak predajná cena
+  pokryje nákup vo VT so stratami, opotrebenie aj maržu. Odporúčaný režim *Nabíjanie zo siete* s dôvodom „VT nabíjanie…“.
+- `sensor.ai_energy_min_predajna_cena` – min. predajná cena (z marže) pre energiu z NT, atribút `vt` pre energiu z VT.
+- Plán: `nakup_vt_kwh`, `prah_vt`; náklady na nákup rátajú NT aj VT cenu. Karta cien ukazuje pri zapnutom VT nabíjaní
+  druhú (bledšiu) čiaru prahu VT.
+
+### Zmenené
+- **Min. predajnú cenu nahradila požadovaná marža** (`number.ai_energy_marza`, €/MWh, predvolene 40). Min. predajná cena
+  sa z nej dopočíta pre NT aj VT. Ručne nastavený prah z 0.11 sa pri aktualizácii prepočíta na maržu,
+  stará entita `number.ai_energy_prah_predaja` sa odstráni. Karta batérie: krok *Požadovaná marža* a prepínač *Nabíjanie aj vo VT*.
+
 ## [0.11.0] – 2026-11-23
 
 ### Zmenené
