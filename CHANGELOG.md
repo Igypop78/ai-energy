@@ -2,6 +2,13 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.18.3] – 2026-12-04
+
+### Opravené
+- Plán nabíjania auta skákal (napr. „teraz“ → „od 04:45“ → znova „teraz“): pri rovnakých cenách v NT sa každú minútu
+  vyberal nový „najlepší“ blok a po štarte nabíjania sa zmenil plán batérie. Naplánovaný blok teraz ostáva, kým stačí
+  na cieľ; nový sa vyberie len pri zmene potrebnej energie / cieľa alebo keď sa do termínu nevojde.
+
 ## [0.18.2] – 2026-12-02
 
 ### Opravené

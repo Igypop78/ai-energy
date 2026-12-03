@@ -135,3 +135,21 @@ def test_car_charging_is_one_block():
     # celá NT nestačí ani na jeden blok → všetky úseky NT, stále jeden blok
     big = EP.schedule(now, 200, 11, EP.main_nt_end(now, TZ, NT), p.sloty, buy, sell, nt, True, min_kw=4.1, car_priority=True)
     assert len(EP.blocks(big.sloty)) == 1 and big.chyba_kwh > 0
+
+
+def test_schedule_sticks_to_previous_block():
+    # rovnaké ceny v NT: raz vybraný blok ostáva, aj keď by iný blok bol teraz „lacnejší“
+    now = ts(29, 0, 35)
+    nt = {ts(29, 0) + i * 900: True for i in range(24)}
+    buy = {t: 120 for t in nt}
+    prev = {ts(29, 0, 30): 11, ts(29, 0, 45): 11, ts(29, 1): 11, ts(29, 1, 15): 11}
+    # plán batérie teraz predáva v 00:30–01:30 → bez histórie by blok skočil inde
+    sloty = [[t, 50, "P" if ts(29, 0, 30) <= t < ts(29, 1, 30) else "G"] for t in nt]
+    sell = {t: 300 for t in nt}
+    e = EP.schedule(now, 9, 11, ts(29, 5, 45), sloty, buy, sell, nt, True, min_kw=4.1, prev=prev, car_priority=True)
+    assert min(e.sloty) == ts(29, 0, 30) and len(EP.blocks(e.sloty)) == 1
+    bez = EP.schedule(now, 9, 11, ts(29, 5, 45), sloty, buy, sell, nt, True, min_kw=4.1, car_priority=True)
+    assert min(bez.sloty) >= ts(29, 1, 30)
+    # treba viac, než predošlý blok dá → nový výpočet
+    e2 = EP.schedule(now, 60, 11, ts(29, 5, 45), sloty, buy, sell, nt, True, min_kw=4.1, prev=prev, car_priority=True)
+    assert e2.plan_kwh > 40

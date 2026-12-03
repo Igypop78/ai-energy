@@ -104,6 +104,24 @@ def schedule(
         kand.append((cena, t, kw))
     h = SLOT / 3600
     spolu = 0.0
+    dostupne = {t: kw for _, t, kw in kand}
+    # 0) držať predošlý plán, kým stačí – inak by nabíjanie pri rovnakých cenách v NT skákalo z bloku do bloku
+    #    (začne nabíjať → zmení sa plán batérie → „najlepší“ blok je zrazu inde)
+    if prev:
+        drz = sorted(t for t in prev if t in dostupne)
+        e_drz = sum(dostupne[t] * h for t in drz)
+        if drz and e_drz >= need - 0.5 * max(dostupne[t] for t in drz) * h:
+            for t in drz:
+                if spolu >= need - 1e-6:
+                    break
+                k = min(dostupne[t], (need - spolu) / h)
+                if min_kw:
+                    k = max(k, min(dostupne[t], min_kw))
+                out.sloty[t] = round(k, 2)
+                spolu += k * h
+            out.plan_kwh = round(spolu, 2)
+            out.chyba_kwh = round(max(0.0, need - spolu), 2)
+            return out
 
     def pridaj(t: int, kw: float) -> None:
         nonlocal spolu
