@@ -2,6 +2,13 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.18.4] – 2026-12-04
+
+### Opravené
+- Optimalizátor menil režim aj uprostred 15-min úseku (napr. predaj → VT nabíjanie o 5 minút neskôr), lebo sa
+  každú minútu prepočítava s novým SOC. Akcia zvolená na začiatku úseku teraz platí do jeho konca; zmení sa skôr
+  len vtedy, keď sa v nej nedá pokračovať (batéria plná / na min SOC, začne nabíjať auto, zmena nastavení).
+
 ## [0.18.3] – 2026-12-04
 
 ### Opravené

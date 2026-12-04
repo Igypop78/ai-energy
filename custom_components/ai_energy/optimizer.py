@@ -56,6 +56,7 @@ class Optimizer:
         self._key: Any = None
         self._val: list[dict[str, list[float]]] = []
         self._ctx: dict[str, Any] = {}
+        self._lock: tuple[int, str] | None = None  # (úsek, akcia) – v rámci 15 min sa akcia nemení
 
     # ------------------------------------------------------------ model jedného úseku
 
@@ -208,9 +209,14 @@ class Optimizer:
         e = max(0.0, min(kap, soc / 100 * kap))
         nakup_nt = nakup_vt = 0.0
         prev = _MODE_ACT.get(current_mode or "", "D")
+        slot0 = int(now_ts - now_ts % SLOT)
+        lock = self._lock[1] if self._lock and self._lock[0] == slot0 and int(slots[0]["t"]) == slot0 else None
         for i, x in enumerate(slots):
             best, br = -1e18, None
-            for a in self._actions(i):
+            akcie = self._actions(i)
+            if i == 0 and lock in akcie and self._step(i, e, lock) is not None:
+                akcie = (lock,)  # akcia zvolená na začiatku úseku platí do jeho konca, kým sa dá
+            for a in akcie:
                 r = self._step(i, e, a)
                 if r is None:
                     continue
@@ -221,6 +227,8 @@ class Optimizer:
                 break
             a, (zisk, e2, fl) = br
             prev = a
+            if i == 0:
+                self._lock = (int(x["t"]), a)
             if a == "D":
                 deficit = c["hs"] - x["pv"]
                 if deficit > 0.05 and fl["dis"] < 0.05:

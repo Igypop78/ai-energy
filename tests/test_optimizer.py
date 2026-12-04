@@ -174,3 +174,18 @@ def test_at_min_soc_house_runs_from_grid():
     assert all(a == "G" for a, _ in pred_nt)
     rec = O.recommend_opt(p, sl, ts(28, 22, 35), 15, cfg, TZ)
     assert rec.rezim == P.MODE_GRID and "min SOC" in rec.dovod
+
+
+def test_action_locked_within_slot():
+    # v rámci jedného 15-min úseku sa akcia nemení, aj keď sa SOC posunie
+    cfg = P.PlanConfig(**BASE, vt_charge=True)
+    sl = P.build_slots(prices(spicka), [], ts(28, 15), cfg)
+    opt = O.Optimizer()
+    p1 = opt.run(sl, ts(28, 15, 1), 60, TZ, cfg)
+    a1 = p1.sloty[0][2]
+    for minute, soc in ((5, 55), (9, 48), (13, 41)):
+        p = opt.run(sl, ts(28, 15, minute), soc, TZ, cfg)
+        assert p.sloty[0][2] == a1
+    # nový úsek → nové rozhodnutie povolené (len kontrola, že beží)
+    sl2 = P.build_slots(prices(spicka), [], ts(28, 15, 15), cfg)
+    assert opt.run(sl2, ts(28, 15, 16), 40, TZ, cfg).sloty
