@@ -72,6 +72,7 @@ from .const import (
 from .coordinator import PriceCoordinator
 from .inverter import AUTO, InverterState, grid_current, should_write_current, target_mode
 from .optimizer import Optimizer, recommend_opt
+from .house import house_hours, house_profile
 from .ev import MODE_AI, MODE_OFF, grid_charge_blocks
 from .ev_plan import EvPlan, blocks as ev_blocks_of, main_nt_end, next_time, schedule as ev_schedule
 from .planner import MODE_GRID, MODE_NORMAL, MODE_SELL, PlanConfig, Recommendation, build_slots, day_totals, is_nt, nt_windows, plan, recommend
@@ -88,6 +89,7 @@ MODE_NAMES = {
     "normal": "Bežná prevádzka",
 }
 HOUSE_STATS_DAYS = 7
+HOUSE_PROFILE_DAYS = 28  # profil spotreby podľa hodiny a typu dňa
 HOUSE_STATS_REFRESH = timedelta(hours=1)
 ENERGY_UNITS = {"kwh": 1.0, "wh": 0.001, "mwh": 1000.0}
 
@@ -124,6 +126,7 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._optimizer = Optimizer()
         self.ev_plan: EvPlan | None = None
         self._house_hist: float | None = None  # priemerná spotreba domu z histórie (kW)
+        self._house_profile: tuple[float, ...] | None = None  # kW po hodinách: pracovný deň 0–23, víkend 24–47
         self._house_hist_at = None
         self.bat: dict[str, Any] = {BAT_CONTROL: False, BAT_MODE: AUTO, BAT_DUR: "2h", BAT_UNTIL: None}
         self.bat_listeners: list = []
@@ -140,6 +143,8 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     @property
     def house_source(self) -> str:
+        if self._house_profile is not None:
+            return "profil senzora (hodiny, pracovný deň / víkend, 28 dní)"
         return "história senzora (7 dní)" if self._house_hist is not None else "odhad kWh/deň"
 
     @callback
@@ -164,6 +169,7 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             charge_kw=s[SET_CHARGE_KW],
             export_kw=float(c.get(CONF_EXPORT_KW, DEFAULT_EXPORT_KW)),
             house_kw=self.house_kw,
+            house_profile=self._house_profile,
             threshold=default_threshold(nt, fee, s[SET_MARGIN], float(s.get(SET_WEAR, WEAR_EUR_MWH))),
             wear=float(s.get(SET_WEAR, WEAR_EUR_MWH)),
             margin=s[SET_MARGIN],
@@ -281,7 +287,7 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         eid = house_sensor(self.cfg)
         now = dt_util.utcnow()
         if not eid:
-            self._house_hist = None
+            self._house_hist = self._house_profile = None
             return
         if self._house_hist_at and now - self._house_hist_at < HOUSE_STATS_REFRESH:
             return
@@ -293,22 +299,21 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             st = self.hass.states.get(eid)
             unit = ((st.attributes.get("unit_of_measurement") if st else "") or "").lower()
             energy = unit in ENERGY_UNITS
-            start = now - timedelta(days=HOUSE_STATS_DAYS)
+            start = now - timedelta(days=HOUSE_PROFILE_DAYS)
             types = {"change"} if energy else {"mean"}
             rows = await get_instance(self.hass).async_add_executor_job(
                 statistics_during_period, self.hass, start, now, {eid}, "hour", None, types
             )
             data = rows.get(eid, [])
-            if energy:
-                vals = [r["change"] for r in data if r.get("change") is not None]
-                kw = sum(vals) * ENERGY_UNITS[unit] / len(vals) if len(vals) >= 24 else None
-            else:
-                vals = [r["mean"] for r in data if r.get("mean") is not None]
-                kw = (sum(vals) / len(vals)) / (1000 if unit == "w" else 1) if len(vals) >= 24 else None
+            hodiny = house_hours(data, energy, ENERGY_UNITS.get(unit, 1.0) if energy else (0.001 if unit == "w" else 1.0))
+            od7 = (now - timedelta(days=HOUSE_STATS_DAYS)).timestamp()
+            vals = [kw for ts, kw in hodiny if ts >= od7]
+            kw = sum(vals) / len(vals) if len(vals) >= 24 else None
             self._house_hist = round(kw, 3) if kw is not None and kw > 0 else None
+            self._house_profile = house_profile(hodiny, dt_util.get_default_time_zone(), self._house_hist)
         except Exception as err:  # noqa: BLE001 – bez histórie sa použije odhad
             _LOGGER.debug("Spotreba domu z histórie nedostupná: %s", err)
-            self._house_hist = None
+            self._house_hist = self._house_profile = None
 
     def house_now_kw(self) -> float | None:
         eid = house_sensor(self.cfg)

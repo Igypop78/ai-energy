@@ -2,6 +2,14 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.20.0] – 2026-12-16
+
+### Pridané
+- **Profil spotreby domu podľa hodiny a typu dňa:** keď je nastavený senzor spotreby domu, plán (klasický aj
+  optimalizátor) už nepočíta s jedným priemerom, ale so spotrebou pre každú hodinu zvlášť pre pracovný deň a víkend
+  (so/ne) z posledných 28 dní štatistík. Bez dostatočnej histórie (< 14 dní) ostáva priemer za 7 dní, bez senzora
+  odhad kWh/deň. Nič netreba nastavovať. Profil sa premieta aj do odhadu dňa.
+
 ## [0.19.0] – 2026-12-16
 
 ### Pridané

@@ -49,6 +49,7 @@ class PlanConfig:
     charge_kw: float = 8.0  # nabíjanie zo siete
     export_kw: float = 10.0  # predaj z batérie (výkon meniča)
     house_kw: float = 0.8  # priemerná spotreba domu
+    house_profile: tuple[float, ...] | None = None  # kW podľa hodiny: 0–23 pracovný deň, 24–47 víkend (z histórie)
     threshold: float = 233.0  # min. predajná cena €/MWh (energia nabitá v NT) – v spotovej mierke
     margin: float = 40.0  # požadovaná marža €/MWh (len informačne – prah ju už obsahuje)
     vt_charge: bool = False  # nabíjať aj vo VT, ak sa to oplatí
@@ -86,6 +87,13 @@ class PlanConfig:
     @property
     def house_slot(self) -> float:
         return self.house_kw * SLOT / 3600
+
+    def house_slot_at(self, t: int, tz: tzinfo | None) -> float:
+        """Spotreba domu v úseku (kWh) – z profilu podľa hodiny a typu dňa, inak priemer."""
+        if not self.house_profile or tz is None:
+            return self.house_slot
+        d = datetime.fromtimestamp(t, tz)
+        return self.house_profile[(24 if d.weekday() >= 5 else 0) + d.hour] * SLOT / 3600
 
 
 @dataclass
@@ -181,7 +189,8 @@ def build_slots(
                 kw = pk
         e_pv = kw * SLOT / 3600 * cfg.pv_correction
         p = float(slot["p"])
-        out.append({"t": t, "p": p, "s": sell_price(t, p, cfg, tz), "pv": e_pv, "pb": max(0.0, e_pv - cfg.house_slot)})
+        h = cfg.house_slot_at(t, tz)
+        out.append({"t": t, "p": p, "s": sell_price(t, p, cfg, tz), "pv": e_pv, "h": h, "pb": max(0.0, e_pv - h)})
     return out
 
 
@@ -246,7 +255,7 @@ def day_totals(
     Nákup = tarifa NT/VT úseku (nabíjanie zo siete so stratami), predaj = čistá predajná cena (pri zápornej sa nepredáva).
     Dnešok sa počíta od aktuálneho času.
     """
-    kap, hs = cfg.capacity_kwh, cfg.house_slot
+    kap = cfg.capacity_kwh
     po_t = {int(x["t"]): x for x in slots}
     dni: dict[str, dict[str, Any]] = {}
     s0 = soc
@@ -259,6 +268,7 @@ def day_totals(
         if now_ts is not None and t <= now_ts < t + SLOT:
             podiel = (t + SLOT - now_ts) / SLOT  # z aktuálneho úseku už len zvyšok
         pv, d_bat = x["pv"], (s1 - s0) / 100 * kap
+        hs = x.get("h", cfg.house_slot)
         if a in ("N", "B"):
             z_fve = min(max(0.0, d_bat), max(0.0, pv - hs))
             odber = max(0.0, d_bat - z_fve) / cfg.charge_eff + max(0.0, hs - pv)
@@ -405,9 +415,9 @@ def _simulate(slots: list[dict[str, float]], windows: list[Window], soc: float, 
     out = Plan(sloty=[], okna=windows)
     s = soc
     posledna = "predaj" if current_mode == MODE_SELL else ("N" if current_mode == MODE_CHARGE else "")
-    hs = cfg.house_slot
     for x in slots:
         t = int(x["t"])
+        hs = x.get("h", cfg.house_slot)
         pool = next((w for w in windows if w.od <= t < w.do), None)
         if pool is None:
             continue
@@ -555,7 +565,7 @@ def _ciel(w: Window, slots: Sequence[Mapping[str, float]], start: int, cfg: Plan
     vt_end = w.nt2 if w.nt2 else w.do
     for y in psl:
         # spotreba domu vo VT časti okna (čo nepokryje slnko) – ak je lacnejšie nabiť ju v NT
-        dom = max(0.0, cfg.house_slot - y["pv"]) if cfg.house_shift and w.nt_do <= y["t"] < vt_end else 0.0
+        dom = max(0.0, y.get("h", cfg.house_slot) - y["pv"]) if cfg.house_shift and w.nt_do <= y["t"] < vt_end else 0.0
         kum = max(kum - y["pb"] + dom + (kwh_slot if y["t"] >= w.nt_do and _cmp(y, cfg) >= cfg.threshold else 0.0), -(100 - cfg.min_soc) / 100 * kap)
         maxk = max(maxk, kum)
     w.ciel = min(cfg.max_soc, cfg.min_soc + maxk / kap * 100) if psl else cfg.max_soc
@@ -569,7 +579,7 @@ def house_reserve(slots: Sequence[Mapping[str, float]], w: Window, t_from: int, 
     Min SOC = kde má batéria skončiť na konci okna po predaji aj spotrebe domu.
     """
     vt_end = w.nt2 if w.nt2 else w.do
-    return sum(max(0.0, cfg.house_slot - x["pv"]) for x in slots if t_from <= x["t"] < vt_end and x["t"] >= w.nt_do)
+    return sum(max(0.0, x.get("h", cfg.house_slot) - x["pv"]) for x in slots if t_from <= x["t"] < vt_end and x["t"] >= w.nt_do)
 
 
 def _night_ok(t: int, s: float, avail: float, pool: Window, ntw: Window | None, cfg: PlanConfig) -> bool:

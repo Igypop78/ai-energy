@@ -67,7 +67,7 @@ class Optimizer:
         x = c["slots"][i]
         buy, sell, nt = c["buy"][i], c["sell"][i], c["nt"][i]
         emin, egrid, efull = c["emin"], c["egrid"], c["efull"]
-        hs, pv = c["hs"], x["pv"]
+        hs, pv = x.get("h", c["hs"]), x["pv"]
         net = pv - hs
         wear, marza = cfg.wear / 1000, cfg.margin / 1000
         b, s = buy / 1000, sell / 1000
@@ -232,7 +232,7 @@ class Optimizer:
             if i == 0:
                 self._lock = (int(x["t"]), a)
             if a == "D":
-                deficit = c["hs"] - x["pv"]
+                deficit = x.get("h", c["hs"]) - x["pv"]
                 if deficit > 0.05 and fl["dis"] < 0.05:
                     a = "G"  # batéria na min SOC – dom reálne ide zo siete (a menič ju nesmie vybíjať pod min SOC)
                 else:
