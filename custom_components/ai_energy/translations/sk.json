@@ -544,6 +544,9 @@
       },
       "auto_ciel_soc": {
         "name": "Auto – cieľový SOC"
+      },
+      "opotrebenie": {
+        "name": "Opotrebenie batérie"
       }
     },
     "select": {

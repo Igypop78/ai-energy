@@ -48,6 +48,7 @@ DEFAULT_PV_TOMORROW = "sensor.solcast_pv_forecast_forecast_tomorrow"
 
 # --- nastavenia ako entity (number) – kľúče a predvoľby ---
 SET_THRESHOLD = "prah_predaja"  # do 0.11 – nahradené maržou (migrácia)
+SET_WEAR = "opotrebenie"  # opotrebenie batérie €/MWh vybitej energie
 SET_MARGIN = "marza"  # požadovaná marža €/MWh – z nej sa počíta min. predajná cena NT / VT
 SET_VT_CHARGE = "nabijanie_vt"  # switch – nabíjať aj vo VT, ak sa to oplatí
 SET_OPTIMIZER = "optimalizator"  # switch – plán z optimalizátora (max. zisk) namiesto klasických pravidiel
@@ -61,14 +62,14 @@ DEFAULT_MIN_SOC = 15.0
 DEFAULT_MAX_SOC = 95.0
 DEFAULT_CHARGE_KW = 3.0
 DEFAULT_PV_CORRECTION = 80.0  # %
-WEAR_EUR_MWH = 45.0  # opotrebenie batérie €/MWh (predvoľba pre prah)
+WEAR_EUR_MWH = 45.0  # opotrebenie batérie €/MWh (predvoľba, nastaviteľné number.ai_energy_opotrebenie)
 MARGIN_EUR_MWH = 40.0  # požadovaný zisk €/MWh (predvoľba pre prah)
 CHARGE_EFFICIENCY = 0.9
 
 
-def default_threshold(price: float, sell_fee: float, margin: float = MARGIN_EUR_MWH) -> float:
+def default_threshold(price: float, sell_fee: float, margin: float = MARGIN_EUR_MWH, wear: float = WEAR_EUR_MWH) -> float:
     """Min. predajná cena (spotová mierka): nákup (so stratami) + opotrebenie + marža + poplatok výkupcu."""
-    return sell_fee + price / CHARGE_EFFICIENCY + WEAR_EUR_MWH + margin
+    return sell_fee + price / CHARGE_EFFICIENCY + wear + margin
 
 
 def margin_from_threshold(threshold: float, price_nt: float, sell_fee: float) -> float:

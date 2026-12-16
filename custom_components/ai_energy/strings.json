@@ -544,6 +544,9 @@
       },
       "auto_ciel_soc": {
         "name": "EV target SOC"
+      },
+      "opotrebenie": {
+        "name": "Battery wear"
       }
     },
     "select": {

@@ -189,3 +189,27 @@ def test_action_locked_within_slot():
     # nový úsek → nové rozhodnutie povolené (len kontrola, že beží)
     sl2 = P.build_slots(prices(spicka), [], ts(28, 15, 15), cfg)
     assert opt.run(sl2, ts(28, 15, 16), 40, TZ, cfg).sloty
+
+
+def test_full_battery_used_for_house_with_small_tariff_spread():
+    # issue: NT 152,6 / VT 210,5 €/MWh – NT/0,9 + opotrebenie > VT; plná batéria (zo slnka) sa má použiť pre dom,
+    # nie šetriť celý deň („dom zo siete“)
+    cfg = P.PlanConfig(**{**BASE, "price_nt": 152.6, "price_vt": 210.5})
+    _, p = run(ts(28, 16), 90, lambda h: 150, cfg)
+    vecer = [a for t, _, a in p.sloty if ts(28, 16) <= t < ts(28, 23, 45)]
+    assert vecer.count("D") > len(vecer) * 0.8
+    assert p.sloty[0][2] == "D"
+
+
+def test_wear_setting_raises_threshold_and_holds_battery():
+    from aie import const as C
+
+    assert C.default_threshold(120, 15, 40) == pytest.approx(15 + 120 / 0.9 + 45 + 40)
+    assert C.default_threshold(120, 15, 40, 100) == pytest.approx(15 + 120 / 0.9 + 100 + 40)
+    # vysoké opotrebenie → pri malom rozdiele sa z batérie nepredáva
+    lo = P.PlanConfig(**{**BASE, "threshold": C.default_threshold(120, 15, 40, 45)})
+    hi = P.PlanConfig(**{**BASE, "wear": 150, "threshold": C.default_threshold(120, 15, 40, 150)})
+    f = lambda h: 340 if 17 <= h < 20 else 150  # noqa: E731
+    _, p_lo = run(ts(28, 10), 80, f, lo)
+    _, p_hi = run(ts(28, 10), 80, f, hi)
+    assert p_hi.predaj_kwh < p_lo.predaj_kwh

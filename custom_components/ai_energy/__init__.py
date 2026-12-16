@@ -29,6 +29,8 @@ from .const import (
     SET_BALANCING,
     SET_PV_CORRECTION,
     SET_MARGIN,
+    SET_WEAR,
+    WEAR_EUR_MWH,
     SET_THRESHOLD,
     SET_VT_CHARGE,
     SET_OPTIMIZER,
@@ -74,6 +76,7 @@ def initial_settings(entry: ConfigEntry) -> dict[str, float]:
     cfg = {**entry.data, **entry.options}
     return {
         SET_MARGIN: MARGIN_EUR_MWH,
+        SET_WEAR: WEAR_EUR_MWH,
         SET_MIN_SOC: DEFAULT_MIN_SOC,
         SET_MAX_SOC: DEFAULT_MAX_SOC,
         SET_CHARGE_KW: float(cfg.get(CONF_CHARGE_KW, DEFAULT_CHARGE_KW)),

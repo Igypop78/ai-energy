@@ -171,7 +171,9 @@ class Optimizer:
             "charge_slot": cfg.charge_kw * SLOT / 3600,
             "q": q,
         }
-        koniec = cfg.price_nt / cfg.charge_eff / 1000  # hodnota energie, ktorá ostane na konci horizontu
+        # hodnota energie, ktorá ostane na konci horizontu: nákup v NT so stratami, najviac však to, čo ušetrí domu vo VT
+        # (inak by sa pri malom rozdiele NT/VT batéria šetrila aj vtedy, keď je plná zo slnka)
+        koniec = max(0.0, min(cfg.price_nt / cfg.charge_eff, cfg.price_vt - cfg.wear)) / 1000
         emin = self._ctx["emin"]
         end = [max(0.0, j * q - emin) * koniec for j in range(levels + 1)]
         nxt: dict[str, list[float]] = {a: end for a in ACTS}

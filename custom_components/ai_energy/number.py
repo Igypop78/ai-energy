@@ -8,11 +8,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import AiEnergyConfigEntry
-from .const import CONF_EV_MAX_A, CONF_EV_MIN_A, DEFAULT_EV_MAX_A, DEFAULT_EV_MIN_A, DOMAIN, EV_MANUAL_A, EV_SPOT_LIMIT, EV_TARGET, SET_CHARGE_KW, SET_MAX_SOC, SET_MIN_SOC, SET_MARGIN, SET_PV_CORRECTION, SET_THRESHOLD, CONF_PRICE_NT, DEFAULT_PRICE_NT, effective_sell_fee, margin_from_threshold
+from .const import CONF_EV_MAX_A, CONF_EV_MIN_A, DEFAULT_EV_MAX_A, DEFAULT_EV_MIN_A, DOMAIN, EV_MANUAL_A, EV_SPOT_LIMIT, EV_TARGET, SET_CHARGE_KW, SET_MAX_SOC, SET_MIN_SOC, SET_MARGIN, SET_WEAR, SET_PV_CORRECTION, SET_THRESHOLD, CONF_PRICE_NT, DEFAULT_PRICE_NT, effective_sell_fee, margin_from_threshold
 from .entity import device_info
 
 
 SETTINGS = (
+    NumberEntityDescription(key=SET_WEAR, translation_key=SET_WEAR, icon="mdi:battery-minus-variant", native_min_value=0, native_max_value=300, native_step=5, native_unit_of_measurement="€/MWh", mode=NumberMode.BOX),
     NumberEntityDescription(key=SET_MARGIN, translation_key=SET_MARGIN, icon="mdi:cash-plus", native_min_value=0, native_max_value=500, native_step=5, native_unit_of_measurement="€/MWh", mode=NumberMode.BOX),
     NumberEntityDescription(key=SET_MIN_SOC, translation_key=SET_MIN_SOC, icon="mdi:battery-10", native_min_value=5, native_max_value=80, native_step=1, native_unit_of_measurement=PERCENTAGE, mode=NumberMode.SLIDER),
     NumberEntityDescription(key=SET_MAX_SOC, translation_key=SET_MAX_SOC, icon="mdi:battery-90", native_min_value=30, native_max_value=100, native_step=1, native_unit_of_measurement=PERCENTAGE, mode=NumberMode.SLIDER),

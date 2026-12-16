@@ -2,6 +2,17 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.19.0] – 2026-12-16
+
+### Pridané
+- **Nastaviteľné opotrebenie batérie** (`number.ai_energy_opotrebenie`, €/MWh vybitej energie, predvolene 45 = doterajšia
+  pevná hodnota). Počíta sa z neho min. predajná cena aj rozhodovanie optimalizátora. Aj na karte batérie v Nastaveniach.
+
+### Opravené
+- Optimalizátor: energia, ktorá ostane v batérii na konci plánu, má hodnotu nákupu v NT so stratami, **najviac však VT −
+  opotrebenie** (čo ušetrí domu). Pri malom rozdiele NT a VT (napr. NT 152,6 / VT 210,5 €/MWh) alebo jednej tarife sa
+  batéria predtým šetrila celý deň („dom zo siete“) aj keď bola plná zo slnka. Pri bežnej DD3 (NT 0,12 / VT 0,21) sa nič nemení.
+
 ## [0.18.4] – 2026-12-04
 
 ### Opravené

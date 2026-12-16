@@ -45,6 +45,7 @@ balancovanie, min SOC, max SOC nabíjania zo siete, nabíjací výkon, korekcia 
 - V noci sa predá aj drahý slot, ak sa batéria potom **stihne dobiť** na ranný cieľ.
 - **Min SOC** je cieľ na konci okna: predaj skončí tak, aby po spotrebe domu do ďalšej NT ostala batéria na min SOC.
   Nie je to tvrdá hranica – pri väčšej spotrebe môže ísť dom aj pod ňu (tvrdú hranicu drží menič). Keď je batéria na minime a svieti slnko, predáva sa **len FVE**.
+- **Opotrebenie batérie** (predvolene 45 €/MWh) – náklad na každú kWh vybitú z batérie; dá sa zmeniť (`number.ai_energy_opotrebenie`).
 - **Požadovaná marža** (predvolene 40 €/MWh = 0,04 €/kWh) – čistý zisk na 1 kWh. Z nej sa počíta **min. predajná cena**:
   poplatok za predaj + nákup so stratami (÷ 0,9) + opotrebenie (45 €/MWh) + marža – zvlášť pre energiu nabitú v NT a vo VT.
 - **Optimalizátor plánu** (`switch.ai_energy_optimalizator`, vypnutý): namiesto pravidiel (okná, hranica, rezervy)
