@@ -51,6 +51,7 @@ SET_THRESHOLD = "prah_predaja"  # do 0.11 – nahradené maržou (migrácia)
 SET_WEAR = "opotrebenie"  # opotrebenie batérie €/MWh vybitej energie
 SET_MARGIN = "marza"  # požadovaná marža €/MWh – z nej sa počíta min. predajná cena NT / VT
 SET_VT_CHARGE = "nabijanie_vt"  # switch – nabíjať aj vo VT, ak sa to oplatí
+SET_EXPORT_CAP = "predaj_len_fve"  # switch – za deň predať najviac toľko, koľko vyrobí FVE
 SET_OPTIMIZER = "optimalizator"  # switch – plán z optimalizátora (max. zisk) namiesto klasických pravidiel
 SET_MIN_SOC = "min_soc"
 SET_MAX_SOC = "max_soc"

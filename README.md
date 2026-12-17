@@ -52,6 +52,8 @@ balancovanie, min SOC, max SOC nabíjania zo siete, nabíjací výkon, korekcia 
   počíta plán s **najvyšším čistým ziskom** – pre každých 15 min vyberie nabíjanie, predaj, šetrenie batérie alebo bežnú
   prevádzku (dynamické programovanie cez SOC, prepočet každých 15 min). Sám rozhodne aj o predaji počas NT, rannom predaji
   vs. šetrení na večer či nabíjaní vo VT (ak je zapnuté). Min SOC je pri ňom spodná hranica batérie.
+- **Predaj len do výšky výroby FVE** (vypnuté): za deň sa predá najviac toľko, koľko vyrobí slnko; zo siete sa batéria
+  môže nabíjať pre dom. Plánuje optimalizátor; potrebuje senzor výkonu FVE a elektromera (meranie dnešnej výroby a predaja).
 - **Nabíjanie aj vo VT** (vypnuté): keď NT nestihne nabiť batériu na drahý predaj (napr. krátka poobedňajšia NT pred
   večernou špičkou), dobije sa zo siete aj vo VT – tesne pred NT, prípadne po nej pred predajom. Len na predaje s cenou
   ≥ min. predajná cena z VT; inak sa vo VT nikdy nenabíja.

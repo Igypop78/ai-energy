@@ -283,7 +283,8 @@ def day_totals(
         if ev_slots and int(t) in ev_slots:
             odber += ev_slots[int(t)] * SLOT / 3600  # nabíjanie auta zo siete
         den = datetime.fromtimestamp(int(t), tz).date().isoformat()
-        r = dni.setdefault(den, {"den": den, "odber_kwh": 0.0, "naklad": 0.0, "predaj_kwh": 0.0, "vynos": 0.0, "od": int(t), "do": int(t) + SLOT})
+        r = dni.setdefault(den, {"den": den, "odber_kwh": 0.0, "naklad": 0.0, "predaj_kwh": 0.0, "vynos": 0.0, "fve_kwh": 0.0, "od": int(t), "do": int(t) + SLOT})
+        r["fve_kwh"] += pv * podiel
         r["odber_kwh"] += odber * podiel
         r["naklad"] += odber * podiel * buy / 1000
         r["predaj_kwh"] += predaj * podiel
@@ -299,6 +300,7 @@ def day_totals(
             "predaj_kwh": round(r["predaj_kwh"], 1),
             "vynos": round(r["vynos"], 2),
             "bilancia": round(r["vynos"] - r["naklad"], 2),
+            "fve_kwh": round(r["fve_kwh"], 1),
             "od": r["od"],
             "do": r["do"],
         })

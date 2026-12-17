@@ -131,7 +131,9 @@ class Optimizer:
         if c["nt"][i] and c["cfg"].balancing:
             return ("N", "B")
         if c["blk"][i]:
-            return ("G", "E", "N")  # auto nabíja zo siete – batéria sa nevybíja (išla by do auta)
+            return ("G", "E", "N")
+        if c["nosell"][i]:
+            return ("D", "G", "E", "N")  # limit predaja za deň – z batérie sa v tomto úseku nepredáva  # auto nabíja zo siete – batéria sa nevybíja (išla by do auta)
         return ("D", "G", "E", "P", "N")
 
     # ------------------------------------------------------------ výpočet
@@ -148,7 +150,7 @@ class Optimizer:
         return row[lo] * (1 - f) + row[lo + 1] * f
 
     def prepare(self, slots: list[dict[str, float]], cfg: PlanConfig, tz: tzinfo) -> None:
-        key = (tuple((x["t"], x["p"], round(x["pv"], 3)) for x in slots), repr(cfg))
+        key = (tuple((x["t"], x["p"], round(x["pv"], 3), x.get("nosell", 0.0), round(x.get("h", 0.0), 4)) for x in slots), repr(cfg))
         if key == self._key:
             return
         efull = cfg.capacity_kwh
@@ -160,7 +162,9 @@ class Optimizer:
             "slots": slots,
             "buy": [cfg.price_nt if n else cfg.price_vt for n in nt],
             "sell": [x["s"] for x in slots],
+            "sell0": [x["s"] for x in slots],
             "nt": nt,
+            "nosell": [bool(x.get("nosell")) for x in slots],
             "blk": [any(a <= x["t"] < b for a, b in cfg.ev_blocks) for x in slots],
             "vt_ok": True,
             "emin": cfg.min_soc / 100 * efull,
@@ -241,7 +245,7 @@ class Optimizer:
                 a = "B"
             out.fve_kwh += x["pv"]
             out.predaj_kwh += fl["exp"]
-            out.trzba += fl["exp"] * c["sell"][i] / 1000 if c["sell"][i] > 0 else 0.0
+            out.trzba += fl["exp"] * c["sell0"][i] / 1000 if c["sell0"][i] > 0 else 0.0
             if c["nt"][i]:
                 nakup_nt += fl["grid_bat"]
             else:
@@ -262,6 +266,59 @@ class Optimizer:
             w.fve_kwh = sum(x["pv"] for x in slots if w.od <= x["t"] < w.do)
             w.vt_sloty = {t for t, _, a in out.sloty if w.od <= t < w.do and a == "N" and not _is_nt(t, tz, cfg.nt_intervals)}
         return out
+
+
+# ---------------------------------------------------------------- limit predaja (len vlastná výroba FVE)
+
+
+def day_of(t: float, tz: tzinfo) -> str:
+    return datetime.fromtimestamp(t, tz).date().isoformat()
+
+
+def export_by_day(p: Plan, slots: list[dict[str, float]], soc: float, cfg: PlanConfig, tz: tzinfo, now_ts: float) -> dict[str, float]:
+    """Predaj do siete (kWh) po dňoch podľa plánu – rovnaký výpočet ako odhad dňa."""
+    from .planner import day_totals
+
+    return {d["den"]: d["predaj_kwh"] for d in day_totals(p.sloty, slots, soc, cfg, tz, now_ts)}
+
+
+def run_capped(
+    opt: Optimizer,
+    slots: list[dict[str, float]],
+    now_ts: float,
+    soc: float,
+    tz: tzinfo,
+    cfg: PlanConfig,
+    current_mode: str | None,
+    budgets: dict[str, float],
+) -> Plan:
+    """Optimálny plán, v ktorom predaj za deň neprekročí rozpočet (kWh) – vlastnú výrobu FVE.
+
+    Ak plán bez limitu rozpočet prekročí, v danom dni sa predaj z batérie povolí len v toľkých najdrahších úsekoch,
+    koľko sa zmestí do rozpočtu (po odpočítaní priameho predaja prebytkov FVE); zvyšok (kedy nabiť, kedy šetriť)
+    rozhodne optimalizátor. Keď to stále nestačí, ubere sa ďalší úsek.
+    """
+    kwh = cfg.kwh_slot
+    p = opt.run(slots, now_ts, soc, tz, cfg, current_mode)
+    n: dict[str, int] = {}
+    for _ in range(8):
+        exp = export_by_day(p, slots, soc, cfg, tz, now_ts)
+        nad = {d: exp.get(d, 0.0) - b for d, b in budgets.items() if exp.get(d, 0.0) > b + 0.5}
+        if not nad:
+            return p
+        for d in nad:
+            p_sloty = sum(1 for t, _, a in p.sloty if a == "P" and day_of(t, tz) == d)
+            ine = max(0.0, exp.get(d, 0.0) - p_sloty * kwh)  # priamy predaj prebytkov FVE
+            moze = max(0, int((budgets[d] - ine) // kwh))
+            n[d] = min(moze, n[d] - 1) if d in n else moze
+            n[d] = max(0, n[d])
+        povolene: set[int] = set()
+        for d, k in n.items():
+            dna = sorted((x for x in slots if day_of(x["t"], tz) == d), key=lambda x: (-x["s"], x["t"]))
+            povolene |= {int(x["t"]) for x in dna[:k]}
+        zakaz = [dict(x, nosell=1.0) if day_of(x["t"], tz) in n and int(x["t"]) not in povolene else x for x in slots]
+        p = opt.run(zakaz, now_ts, soc, tz, cfg, current_mode)
+    return p
 
 
 # ---------------------------------------------------------------- odporúčanie

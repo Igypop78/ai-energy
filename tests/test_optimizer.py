@@ -213,3 +213,27 @@ def test_wear_setting_raises_threshold_and_holds_battery():
     _, p_lo = run(ts(28, 10), 80, f, lo)
     _, p_hi = run(ts(28, 10), 80, f, hi)
     assert p_hi.predaj_kwh < p_lo.predaj_kwh
+
+
+def test_export_capped_to_pv_production_per_day():
+    # zima: málo slnka, drahý večer – bez limitu predá aj energiu nabitú zo siete, s limitom len toľko, koľko FVE vyrobí
+    cfg = P.PlanConfig(**BASE)
+    pv = [(ts(28, h, m), 2.0) for h in range(10, 14) for m in (0, 30)] + [(ts(29, h, m), 2.0) for h in range(10, 14) for m in (0, 30)]
+    now = ts(28, 0, 5)
+    sl = P.build_slots(prices(spicka), pv, int(now - now % 900), cfg)
+    opt = O.Optimizer()
+    p0 = opt.run(sl, now, 20, TZ, cfg)
+    e0 = O.export_by_day(p0, sl, 20, cfg, TZ, now)
+    fve = {d["den"]: d["fve_kwh"] for d in P.day_totals(p0.sloty, sl, 20, cfg, TZ, now)}
+    assert e0["2026-10-28"] > fve["2026-10-28"] + 5  # bez limitu predá viac, ako vyrobí
+    p = O.run_capped(opt, sl, now, 20, TZ, cfg, None, dict(fve))
+    e = O.export_by_day(p, sl, 20, cfg, TZ, now)
+    for d, v in fve.items():
+        assert e.get(d, 0) <= v + 0.6
+    assert e["2026-10-28"] > fve["2026-10-28"] * 0.7  # limit využije, nie nulu
+    # predáva v najdrahších úsekoch (špička 15–19 h)
+    pred = [t for t, _, a in p.sloty if a == "P" and ts(28, 0) <= t < ts(29, 0)]
+    assert pred and all(ts(28, 15) <= t < ts(28, 19) for t in pred)
+    # druhý výpočet so zapamätaným λ je rýchly a dá to isté
+    p2 = O.run_capped(opt, sl, now + 60, 20, TZ, cfg, None, dict(fve))
+    assert [a for _, _, a in p2.sloty] == [a for _, _, a in p.sloty]

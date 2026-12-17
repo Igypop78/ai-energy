@@ -614,6 +614,9 @@
       },
       "optimalizator": {
         "name": "Optimalizátor plánu"
+      },
+      "predaj_len_fve": {
+        "name": "Predaj len do výšky výroby FVE"
       }
     }
   },

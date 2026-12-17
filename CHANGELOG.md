@@ -2,6 +2,17 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.21.0] – 2026-12-17
+
+### Pridané
+- **Predaj len do výšky výroby FVE** (`switch.ai_energy_predaj_len_fve`, predvolene vypnuté): za deň sa do siete predá
+  najviac toľko, koľko v ten deň vyrobí fotovoltika. Batéria sa môže zo siete nabíjať pre dom, energia zo slnka sa
+  predá v najdrahších časoch. Optimalizátor plánuje s limitom (dnes = už vyrobené + predpoveď do konca dňa − už predané,
+  zajtra = predpoveď); keď by ho plán prekročil, predaj z batérie povolí len v toľkých najdrahších úsekoch, koľko sa
+  zmestí. Pri vyčerpanom limite sa z batérie nepredáva ani pri klasickom pláne. Vyrobené a predané sa merajú
+  zo štatistík senzora výkonu FVE a elektromera (krok Istič a elektromer). Atribút plánu `limit_predaja`,
+  odhad dňa má `fve_kwh`.
+
 ## [0.20.0] – 2026-12-16
 
 ### Pridané

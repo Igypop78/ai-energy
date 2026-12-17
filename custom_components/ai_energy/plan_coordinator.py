@@ -44,6 +44,7 @@ from .const import (
     WEAR_EUR_MWH,
     SET_VT_CHARGE,
     SET_OPTIMIZER,
+    SET_EXPORT_CAP,
     EV_MODE,
     EV_TIME,
     EV_USE_NT,
@@ -71,7 +72,7 @@ from .const import (
 )
 from .coordinator import PriceCoordinator
 from .inverter import AUTO, InverterState, grid_current, should_write_current, target_mode
-from .optimizer import Optimizer, recommend_opt
+from .optimizer import Optimizer, day_of, recommend_opt, run_capped
 from .house import house_hours, house_profile
 from .ev import MODE_AI, MODE_OFF, grid_charge_blocks
 from .ev_plan import EvPlan, blocks as ev_blocks_of, main_nt_end, next_time, schedule as ev_schedule
@@ -124,6 +125,8 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.settings = settings
         self._last_mode: str | None = None
         self._optimizer = Optimizer()
+        self._dnes: tuple[str, float | None, float | None, float] | None = None  # (deň, vyrobené, predané, kedy)
+        self.limit: dict[str, Any] | None = None
         self.ev_plan: EvPlan | None = None
         self._house_hist: float | None = None  # priemerná spotreba domu z histórie (kW)
         self._house_profile: tuple[float, ...] | None = None  # kW po hodinách: pracovný deň 0–23, víkend 24–47
@@ -331,7 +334,69 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         pv, house = _kw(self.hass, c.get(CONF_PV_POWER)), self.house_now_kw()
         return pv - house if pv is not None and house is not None else None
 
+    async def _async_today_energy(self, tz) -> tuple[float | None, float | None]:
+        """Dnes vyrobené FVE a predané do siete (kWh) z 5-min štatistík senzorov výkonu – raz za 5 min."""
+        c = self.cfg
+        dnes = dt_util.now().date().isoformat()
+        now = dt_util.utcnow().timestamp()
+        if self._dnes and self._dnes[0] == dnes and now - self._dnes[3] < 300:
+            return self._dnes[1], self._dnes[2]
+        pv_e, grid_e = c.get(CONF_PV_POWER), c.get(CONF_GRID_POWER)
+        vyrobene = predane = None
+        try:
+            from homeassistant.components.recorder import get_instance
+            from homeassistant.components.recorder.statistics import statistics_during_period
+
+            ids = {e for e in (pv_e, grid_e) if e}
+            if ids:
+                rows = await get_instance(self.hass).async_add_executor_job(
+                    statistics_during_period, self.hass, dt_util.start_of_local_day(), dt_util.utcnow(), ids, "5minute", None, {"mean"}
+                )
+
+                def kws(eid: str) -> list[float]:
+                    st = self.hass.states.get(eid)
+                    k = 0.001 if st is not None and (st.attributes.get("unit_of_measurement") or "").lower() == "w" else 1.0
+                    return [float(r["mean"]) * k for r in rows.get(eid, []) if r.get("mean") is not None]
+
+                if pv_e:
+                    vyrobene = sum(max(0.0, v) for v in kws(pv_e)) * 5 / 60
+                if grid_e:
+                    znak = 1.0 if c.get(CONF_GRID_INVERT) else -1.0  # kladné = dodávka do siete
+                    predane = sum(max(0.0, znak * v) for v in kws(grid_e)) * 5 / 60
+        except Exception as err:  # noqa: BLE001 – bez histórie len podľa predpovede
+            _LOGGER.debug("Dnešná výroba / predaj zo štatistík nedostupné: %s", err)
+        self._dnes = (dnes, vyrobene, predane, now)
+        return vyrobene, predane
+
+    async def _budgets(self, slots: list[dict[str, float]], tz) -> dict[str, float] | None:
+        """Limit predaja po dňoch (kWh): dnes = vyrobené + predpoveď do konca dňa − už predané, zajtra = predpoveď."""
+        if not self.settings.get(SET_EXPORT_CAP):
+            self.limit = None
+            return None
+        vyrobene, predane = await self._async_today_energy(tz)
+        dnes = dt_util.now().date().isoformat()
+        out: dict[str, float] = {}
+        for x in slots:
+            d = day_of(x["t"], tz)
+            out[d] = out.get(d, 0.0) + x["pv"]
+        zvysok = out.get(dnes, 0.0)
+        out[dnes] = max(0.0, (vyrobene or 0.0) + zvysok - (predane or 0.0))
+        self.limit = {
+            "dnes_kwh": round(out[dnes], 1),
+            "vyrobene_kwh": round(vyrobene, 1) if vyrobene is not None else None,
+            "predane_kwh": round(predane, 1) if predane is not None else None,
+            "predpoved_zvysok_kwh": round(zvysok, 1),
+            "dni": {d: round(v, 1) for d, v in out.items()},
+        }
+        return out
+
     async def _run_plan(self, opt: bool, slots, now: float, soc: float, tz, cfg: PlanConfig):
+        if opt and (budgets := await self._budgets(slots, tz)):
+            return await self.hass.async_add_executor_job(
+                run_capped, self._optimizer, slots, now, soc, tz, cfg, self._last_mode, budgets
+            )
+        if not opt:
+            await self._budgets(slots, tz)
         if opt:
             # výpočet tabuľky trvá desatiny sekundy – mimo event loop; pri rovnakých vstupoch sa použije uložená
             return await self.hass.async_add_executor_job(self._optimizer.run, slots, now, soc, tz, cfg, self._last_mode)
@@ -387,6 +452,8 @@ class PlanCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         else:
             rec = recommend(p, slots, now, soc, cfg, tz, self._last_mode, pv_kw=pv_kw, house_kw=house_kw)
         slot0 = int(now - now % 900)
+        if rec.rezim == MODE_SELL and self.limit is not None and self.limit["dnes_kwh"] <= 0.1:
+            rec = Recommendation(MODE_NORMAL, "Limit predaja: dnes už predané toľko, koľko FVE vyrobí – z batérie sa nepredáva", rec.okno)
         if rec.rezim in (MODE_SELL, MODE_NORMAL) and any(a <= slot0 < b for a, b in cfg.ev_blocks):
             rec = Recommendation(MODE_GRID, "Auto nabíja zo siete – batéria sa nevybíja (išla by do auta), dom zo siete", rec.okno)
         self._last_mode = rec.rezim

@@ -614,6 +614,9 @@
       },
       "optimalizator": {
         "name": "Plan optimizer"
+      },
+      "predaj_len_fve": {
+        "name": "Sell only up to solar production"
       }
     }
   },

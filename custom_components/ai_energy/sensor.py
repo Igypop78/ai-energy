@@ -157,6 +157,8 @@ class PlanSensor(_Base):
             "dni": p.dni,
             # predpokladané nabíjanie auta (karta ho ukáže v pláne): sloty [[t, kW]], soc, ciel, kapacita
             "auto": p.auto or None,
+            # limit predaja (len vlastná výroba FVE): dnes zostáva, vyrobené, predané, po dňoch
+            "limit_predaja": self.coordinator.limit,
             "prah": round(cfg.threshold, 1),
             "prah_vt": round(cfg.threshold_vt, 1) if cfg.vt_charge else None,
             "min_soc": cfg.min_soc,

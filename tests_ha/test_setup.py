@@ -161,6 +161,13 @@ async def test_optimizer_switch(hass):
     plan = hass.states.get("sensor.ai_energy_plan")
     assert plan.attributes["sloty"] and "P" in [x[2] for x in plan.attributes["sloty"]]
     assert hass.states.get("sensor.ai_energy_dovod").state not in ("", "unknown", None)
+    # predaj len do výšky výroby FVE – plán sa prepočíta s limitom (bez FVE = 0 → z batérie sa nepredáva)
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.ai_energy_predaj_len_fve"}, blocking=True)
+    await entry.runtime_data.plan.async_refresh()
+    await hass.async_block_till_done()
+    plan = hass.states.get("sensor.ai_energy_plan")
+    assert plan.attributes["limit_predaja"] is not None
+    assert "P" not in [x[2] for x in plan.attributes["sloty"]]
 
 
 async def test_ev_soc_schedule(hass):

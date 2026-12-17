@@ -7,10 +7,10 @@
  */
 (function () {
   'use strict';
-  const VERSION = '1.8.0';
+  const VERSION = '1.9.0';
   const E = {
     mode: 'sensor.ai_energy_odporucany_rezim', why: 'sensor.ai_energy_dovod', plan: 'sensor.ai_energy_plan',
-    minSoc: 'number.ai_energy_min_soc', maxSoc: 'number.ai_energy_max_soc', marza: 'number.ai_energy_marza', wear: 'number.ai_energy_opotrebenie', minPrice: 'sensor.ai_energy_min_predajna_cena', vt: 'switch.ai_energy_nabijanie_vt', opt: 'switch.ai_energy_optimalizator',
+    minSoc: 'number.ai_energy_min_soc', maxSoc: 'number.ai_energy_max_soc', marza: 'number.ai_energy_marza', wear: 'number.ai_energy_opotrebenie', minPrice: 'sensor.ai_energy_min_predajna_cena', vt: 'switch.ai_energy_nabijanie_vt', opt: 'switch.ai_energy_optimalizator', cap: 'switch.ai_energy_predaj_len_fve',
     chargeKw: 'number.ai_energy_nabijaci_vykon', pvCorr: 'number.ai_energy_korekcia_fve',
     evMode: 'select.ai_energy_auto_rezim', evTime: 'time.ai_energy_auto_cas', evReady: 'time.ai_energy_auto_nabite_do', evTarget: 'number.ai_energy_auto_ciel_soc', evA: 'number.ai_energy_auto_prud',
     evWhy: 'sensor.ai_energy_auto_dovod', evCtl: 'switch.ai_energy_auto_riadenie', evNt: 'switch.ai_energy_auto_nt',
@@ -159,7 +159,7 @@
     _render() {
       if (!this._hass || !this._cfg) return;
       const pid = this._powerId();
-      if (!this._changed([E.mode, E.why, E.plan, E.minSoc, E.maxSoc, E.marza, E.wear, E.minPrice, E.vt, E.opt, E.chargeKw, E.pvCorr, E.batMode, E.batDur, E.batCtl, E.balance, pid].filter(Boolean))) return;
+      if (!this._changed([E.mode, E.why, E.plan, E.minSoc, E.maxSoc, E.marza, E.wear, E.minPrice, E.vt, E.opt, E.cap, E.chargeKw, E.pvCorr, E.batMode, E.batDur, E.batCtl, E.balance, pid].filter(Boolean))) return;
       const m = this._s(E.mode);
       if (!m) { this._shell('AI nastavenia', 'mdi:home-battery', '', '<div class="msg">Nenašiel som AI Energy. Nainštaluj a nastav integráciu AI Energy.</div>'); return; }
       const ap = m.attributes.aplikovany_rezim || m.state, man = !!m.attributes.rucne;
@@ -211,6 +211,7 @@
           + this._stepper(E.marza, 'Požadovaná marža', this._prahHint(pa), 5, kwh)
           + this._stepper(E.wear, 'Opotrebenie batérie', 'na každú kWh vybitú z batérie', 5, kwh)
           + this._toggle(E.vt, 'Nabíjanie aj vo VT', 'keď NT nestihne nabiť a predaj pokryje VT nákup aj maržu')
+          + this._toggle(E.cap, 'Predaj len do výšky výroby FVE', 'za deň predá najviac toľko, koľko vyrobí slnko (plánuje optimalizátor)')
           + this._toggle(E.balance, 'Balancovanie batérie', 'v NT nabije na 100 % a drží nabíjanie do konca NT (ak sa nepredáva)')
           + `<div class="sub">Pokročilé</div>`
           + this._stepper(E.chargeKw, 'Nabíjací výkon zo siete', '', 0.5, (v) => fmt(v, 1) + ' kW')

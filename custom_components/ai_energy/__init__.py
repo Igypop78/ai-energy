@@ -34,6 +34,7 @@ from .const import (
     SET_THRESHOLD,
     SET_VT_CHARGE,
     SET_OPTIMIZER,
+    SET_EXPORT_CAP,
     MARGIN_EUR_MWH,
     CONF_CHARGE_KW,
     DEFAULT_CHARGE_KW,
@@ -84,6 +85,7 @@ def initial_settings(entry: ConfigEntry) -> dict[str, float]:
         SET_BALANCING: False,
         SET_VT_CHARGE: False,
         SET_OPTIMIZER: False,
+        SET_EXPORT_CAP: False,
     }
 
 
