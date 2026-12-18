@@ -40,6 +40,7 @@ from .planner import (
 )
 
 EPS = 1e-4  # malá pokuta – pri rovnakom zisku radšej bežná prevádzka
+END_DISCOUNT = 3.0  # €/MWh – koncová hodnota energie mierne pod cenou nákupu v NT
 SWITCH = 0.02  # € za zmenu režimu meniča – bez zbytočného prepínania tam a späť pri takmer rovnakých cenách
 MAX_LEVELS = 160
 ACTS = ("D", "G", "E", "P", "N", "B")
@@ -177,7 +178,9 @@ class Optimizer:
         }
         # hodnota energie, ktorá ostane na konci horizontu: nákup v NT so stratami, najviac však to, čo ušetrí domu vo VT
         # (inak by sa pri malom rozdiele NT/VT batéria šetrila aj vtedy, keď je plná zo slnka)
-        koniec = max(0.0, min(cfg.price_nt / cfg.charge_eff, cfg.price_vt - cfg.wear)) / 1000
+        # o kúsok menej ako nákup v NT: energia, ktorá by len ležala do konca plánu, sa nenabíja vopred
+        # (nabije sa v ďalšej NT za rovnakú cenu, batéria ostane voľná pre slnko)
+        koniec = max(0.0, min(cfg.price_nt / cfg.charge_eff, cfg.price_vt - cfg.wear) - END_DISCOUNT) / 1000
         emin = self._ctx["emin"]
         end = [max(0.0, j * q - emin) * koniec for j in range(levels + 1)]
         nxt: dict[str, list[float]] = {a: end for a in ACTS}

@@ -2,6 +2,14 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.21.1] – 2026-12-19
+
+### Opravené
+- **Optimalizátor zbytočne dobíjal v noci na 100 %** a cez deň potom držal plnú batériu („Dom zo siete, batéria stojí“),
+  hoci energia na deň stačila. Nabitie navyše mu vychádzalo nastejno ako nenabitie (hodnota energie na konci plánu =
+  cena nákupu v NT) a remízu rozhodol v prospech práve bežiaceho nabíjania. Koncová hodnota je teraz o 3 €/MWh nižšia,
+  takže sa nabíja len to, čo sa naozaj využije; batéria ostane voľná aj pre slnko.
+
 ## [0.21.0] – 2026-12-17
 
 ### Pridané

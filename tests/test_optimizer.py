@@ -237,3 +237,14 @@ def test_export_capped_to_pv_production_per_day():
     # druhý výpočet so zapamätaným λ je rýchly a dá to isté
     p2 = O.run_capped(opt, sl, now + 60, 20, TZ, cfg, None, dict(fve))
     assert [a for _, _, a in p2.sloty] == [a for _, _, a in p.sloty]
+
+
+def test_no_needless_night_charge_to_full():
+    # Igy: v noci počas nabíjania (SOC 78 %) by zbytočne dobil na 100 % a cez deň držal plnú batériu („dom zo siete“) –
+    # energia na deň stačí, nabitie navyše by len ležalo do konca plánu (koncová hodnota = cena nákupu v NT → remíza)
+    cfg = P.PlanConfig(**{**BASE, "min_soc": 15, "vt_charge": True, "threshold": 253, "margin": 60})
+    sl = P.build_slots(prices(lambda h: 140 if h < 14 else 210, days=(29,)), [], ts(29, 0, 45), cfg)
+    p = O.Optimizer().run(sl, ts(29, 0, 45), 78, TZ, cfg, P.MODE_CHARGE)
+    assert max(s for _, s, _ in p.sloty) < 85
+    rano = _akcie(p, ts(29, 5, 45), ts(29, 13, 45))
+    assert rano.count("D") > len(rano) * 0.8  # ráno vo VT dom z batérie
