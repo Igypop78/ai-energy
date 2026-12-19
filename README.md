@@ -138,7 +138,8 @@ ak ich máš.
    (voliteľne s pásmom s inou cenou) alebo *nepredávam*.
 5. **Batéria a spotreba domu** – SOC, kapacita, výkon nabíjania a predaja, spotreba domu v **kWh/deň**
    a voliteľne senzor spotreby (profil po hodinách pre pracovný deň a víkend z posledných 28 dní).
-6. **Fotovoltika** – predpoveď Solcast a voliteľne okamžitý výkon FVE.
+6. **Fotovoltika** – predpoveď Solcast, Forecast.Solar alebo Open-Meteo Solar Forecast (atribút `watts` / `wh_period`)
+   a voliteľne okamžitý výkon FVE.
 7. **Ovládanie meniča** – výber režimu (napr. `input_select.deye_operation_mode`), priradenie režimov,
    voliteľne nabíjací prúd zo siete a napätie batérie.
 8. **Nabíjačka auta** – zapnutie nabíjania, prúd, fázy, stav auta. Pri výbere režimu (SmartEVSE) ďalší krok

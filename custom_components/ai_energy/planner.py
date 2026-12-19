@@ -177,15 +177,17 @@ def build_slots(
 ) -> list[dict[str, float]]:
     """Ceny od aktuálneho slotu + predaj (s) + predpoveď FVE (kWh za slot, s korekciou) a prebytok nad spotrebou domu."""
     pv = sorted(pv_forecast)
+    # dĺžka periódy predpovede (Solcast 30 min, Forecast.Solar často 1 h), najviac 1 h
+    krok = min(3600, min((b[0] - a[0] for a, b in zip(pv, pv[1:]) if b[0] > a[0]), default=1800))
     out = []
     for slot in sorted(prices, key=lambda s: s["t"]):
         t = int(slot["t"])
         if t < start_ts:
             continue
-        # predpoveď s periódou do 30 min: posledná perióda, ktorá začala najneskôr v t
+        # posledná perióda predpovede, ktorá začala najneskôr v t
         kw = 0.0
         for pt, pk in pv:
-            if t - 1800 < pt <= t:
+            if t - krok < pt <= t:
                 kw = pk
         e_pv = kw * SLOT / 3600 * cfg.pv_correction
         p = float(slot["p"])
@@ -195,10 +197,14 @@ def build_slots(
 
 
 def nt_windows(now_ts: int, tz: tzinfo, intervals: Sequence[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Absolútne NT okná (začiatok, koniec) od včera do pozajtra, zoradené."""
+    """Absolútne NT okná (začiatok, koniec) od predvčera do pozajtra, zoradené.
+
+    Od predvčera: po polnoci v NT cez polnoc (napr. 22:00–06:00) patrí čas pred začiatkom okna do okna,
+    ktoré začalo predvčerom – inak by od polnoci do začiatku okna plán nemal okno („Bez cien“).
+    """
     day0 = datetime.fromtimestamp(now_ts, tz).date()
     out = []
-    for d in range(-1, 3):
+    for d in range(-2, 3):
         day = day0 + timedelta(days=d)
         for start, end in intervals:
             s = datetime.combine(day, time(start // 60, start % 60), tz)

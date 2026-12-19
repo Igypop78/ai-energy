@@ -2,6 +2,16 @@
 
 Formát podľa [Keep a Changelog](https://keepachangelog.com/sk/1.1.0/), verzie podľa [SemVer](https://semver.org/lang/sk/).
 
+## [0.22.0] – 2026-12-19
+
+### Pridané
+- **Predpoveď FVE z Forecast.Solar a Open-Meteo Solar Forecast** – atribút `watts` (W), inak `wh_period` (Wh za periódu).
+  Hodinové periódy predpovede sa rozpočítajú na všetky 15-min úseky.
+
+### Opravené
+- **„Bez cien – bežná prevádzka“ po polnoci** pri klasickom pláne a dlhej NT cez polnoc (napr. 22:00–06:00): čas od
+  polnoci do začiatku okna (keď sa z min stihne nabiť na max) nepatril do žiadneho okna.
+
 ## [0.21.1] – 2026-12-19
 
 ### Opravené

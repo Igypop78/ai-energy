@@ -74,3 +74,10 @@ def test_parse_solcast():
     attrs = {"detailedForecast": [{"period_start": "2026-10-19T00:00:00+02:00", "pv_estimate": 1.5, "pv_estimate10": 1.0}]}
     assert prices.parse_pv(attrs) == [(T0, 1.5)]
     assert prices.parse_pv({}) == []
+
+
+def test_parse_forecast_solar_watts_and_wh_period():
+    w = {"watts": {"2026-10-19T00:00:00+02:00": 1500, "2026-10-19T01:00:00+02:00": 2000}}
+    assert prices.parse_pv(w) == [(T0, 1.5), (T0 + 3600, 2.0)]
+    wh = {"wh_period": {"2026-10-19T00:00:00+02:00": 500, "2026-10-19T00:15:00+02:00": 250}}
+    assert prices.parse_pv(wh) == [(T0, 2.0), (T0 + 900, 1.0)]  # Wh za 15 min → kW

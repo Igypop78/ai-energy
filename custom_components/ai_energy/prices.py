@@ -122,11 +122,33 @@ PV_TIME_KEYS = ("period_start", "start", "datetime", "time")
 PV_VALUE_KEYS = ("pv_estimate", "power", "value")
 
 
+def _pv_dict(items: Any, scale: float) -> dict[int, float]:
+    """{čas: hodnota} → {unix s: hodnota × scale}."""
+    if not isinstance(items, Mapping):
+        return {}
+    out: dict[int, float] = {}
+    for k, v in items.items():
+        ts, val = _to_ts(k), _to_price(v)
+        if ts is not None and val is not None:
+            out[ts] = val * scale
+    return out
+
+
 def parse_pv(attributes: Mapping[str, Any] | None) -> list[tuple[int, float]]:
-    """Predpoveď FVE z atribútov (Solcast: detailedForecast [{period_start, pv_estimate}] v kW)."""
+    """Predpoveď FVE z atribútov v kW na začiatku periódy.
+
+    - Solcast: detailedForecast [{period_start, pv_estimate}] v kW,
+    - Forecast.Solar / Open-Meteo Solar Forecast: watts {čas: W}, inak wh_period {čas: Wh za periódu}.
+    """
     if not attributes:
         return []
     out: dict[int, float] = {}
+    if w := _pv_dict(attributes.get("watts"), 0.001):
+        return sorted(w.items())
+    if wh := _pv_dict(attributes.get("wh_period"), 0.001):
+        ts = sorted(wh)
+        krok = min((b - a for a, b in zip(ts, ts[1:])), default=3600) or 3600
+        return [(t, wh[t] * 3600 / krok) for t in ts]  # kWh za periódu → priemerný kW
     for key in PV_LIST_KEYS:
         items = attributes.get(key)
         if not isinstance(items, (list, tuple)):

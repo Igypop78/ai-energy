@@ -344,3 +344,19 @@ def test_vt_charging_not_needed_when_nt_is_enough():
     cfg = P.PlanConfig(capacity_kwh=20, min_soc=10, max_soc=100, charge_kw=10, export_kw=10, threshold=233, sell_fee=15, price_nt=120, price_vt=210, vt_charge=True, nt_intervals=((1320, 360),))
     _, p = run(ts(28, 20), 15, price_fn=lambda h: 850 if 17 <= h < 19 else 150, cfg=cfg)
     assert p.nakup_vt_kwh == 0
+
+
+def test_hourly_pv_forecast_fills_all_quarters():
+    cfg = P.PlanConfig(pv_correction=1.0)
+    sl = P.build_slots(prices(lambda h: 100), [(ts(28, 12), 4.0), (ts(28, 13), 2.0)], ts(28, 12), cfg, TZ)
+    assert [round(x["pv"], 2) for x in sl[:6]] == [1.0, 1.0, 1.0, 1.0, 0.5, 0.5]
+
+
+def test_long_nt_over_midnight_has_window_after_midnight():
+    # NT 22:00–06:00, malá batéria → okno začína až pred koncom NT; po polnoci nesmie byť „Bez cien“
+    cfg = P.PlanConfig(capacity_kwh=10.2, charge_kw=5, nt_intervals=((1320, 360),))
+    now = ts(29, 1)
+    sl = P.build_slots(prices(lambda h: 100), [], now, cfg, TZ)
+    p = P.plan(sl, now, 50, TZ, cfg)
+    assert "Bez cien" not in P.recommend(p, sl, now, 50, cfg, TZ).dovod
+
